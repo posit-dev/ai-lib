@@ -189,10 +189,6 @@ async function fetchPublisherModels(
 ): Promise<
 	Array<{ name: string; displayName?: string; inputTokenLimit?: number; outputTokenLimit?: number }>
 > {
-	if (!isVertexLocation(location)) {
-		throw new Error(`Invalid Google Vertex location: ${location}`);
-	}
-
 	// v1beta1 is required — the publisher model listing endpoint is not available in v1
 	// https://docs.cloud.google.com/vertex-ai/docs/reference/rest/v1beta1/publishers.models/list
 	const host =
