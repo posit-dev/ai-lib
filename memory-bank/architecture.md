@@ -468,6 +468,36 @@ Mantle search has its own IAM namespace and egress boundary:
   are applied at capability finalization, and FIPS vetoes the route entirely
   (AWS publishes no Mantle FIPS endpoint).
 
+### Hosted web search on Google Vertex
+
+`GoogleVertexClient` (`src/model-clients/GoogleVertexClient.ts`) honors
+`webSearchEnabled` on its Gemini route by attaching the SDK's static
+`vertex.tools.googleSearch({})` provider tool under the fixed `google_search`
+key through `mergeProviderTools()`, so a local tool occupying that key throws
+rather than being silently overwritten.
+
+Protocol validation, the Anthropic-route check, and the tool merge all run
+before `createModel()` and `createAbortControllerFromToken()` — matching
+`OpenAIClient` and `BedrockClient` — so an explicit `webSearchEnabled` on the
+Anthropic partner route (whether matched by model ID or explicit
+`anthropic-messages` protocol) or a `google_search` tool-name collision
+throws before any network call or cancellation-listener registration.
+Discovery (`google-vertex-provider.ts`) sets `supportsWebSearch` on Gemini
+models from ai-config's `isGeminiWebSearchEligible(id)` (Claude partner
+models stay `false`), and final advertisement is gated upstream by ai-config's
+`finalizeWebSearchCapability` (`google-vertex` serving kind; see
+`memory-bank/aiConfig.md` → "Web-search capability finalization").
+
+On the wire, `@ai-sdk/google-vertex` sends `googleSearch` alongside
+`functionDeclarations` (with `functionCallingConfig: VALIDATED`) through
+`generateContent` and omits `includeServerSideToolInvocations`. Verified live
+on `gemini-4-neon` and `gemini-3.8-flash`, Vertex streams no
+`providerExecuted` `tool-call` or `tool-result` parts for Search: all
+`text-delta` chunks arrive first, then all `source` parts built from
+`groundingMetadata` arrive together at the end right before a trailing 0-char
+`text-delta` and `text-end` (so downstream UIs show no "searching" indicator,
+and citation badges land together at the end of the reply).
+
 ### Databricks: pinned surface + native protocol dispatch
 
 Databricks fronts many vendors behind one workspace on one of two surfaces —

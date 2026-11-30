@@ -159,16 +159,22 @@ on `POST /v1beta/interactions`.
   survives the retry unchanged.
 - **The client takes eligibility as a per-request flag only** — it does not
   re-check model IDs. Advertisement is the catalog's job: `buildGeminiModel`
-  sets `supportsWebSearch` from `googleHosted && isGeminiWebSearchVerified(id)`.
-  Like thinking profiles, the verified list (`WEB_SEARCH_VERIFIED_MODELS` in
-  ai-config's `gemini-api-helpers.ts`) is **fail-closed** against fail-open
-  discovery: an unverified future model gets no toggle. ai-config's
-  `finalizeWebSearchCapability` re-derives the same predicate from the model
-  ID, so a `supportsWebSearch: true` model override cannot enable it. Gemini 2.5 is deliberately
-  excluded — its grounding bills per _prompt_ (~$35 vs ~$14 per 1,000), and
-  it rejects built-in Search combined with function tools (verified live
-  2026-09-05), which PA always sends. Custom Gemini endpoints and Vertex
-  stay `false`; ai-config's capability table stays provider-neutral.
+  sets `supportsWebSearch` from `googleHosted && isGeminiWebSearchEligible(id)`.
+  `isGeminiWebSearchEligible` (in ai-config's `gemini-api-helpers.ts`) applies
+  a single Gemini 3+ version rule (`/^gemini-(\d+)(?:[.-]|$)/`, `major >= 3`):
+  Gemini 3, Gemini 4, and future major versions are eligible automatically
+  without code changes, while Gemma IDs, `-latest` aliases, unversioned IDs,
+  and non-version digit tokens like `gemini-30b` return `false` (non-chat
+  models are excluded by discovery rather than the predicate). Gemini 2.x is
+  deliberately excluded — Gemini 2.5 grounding bills per _prompt_ (~$35 vs
+  ~$14 per 1,000), and it rejects built-in Search combined with function tools
+  (verified live 2026-09-05), which PA always sends. The same predicate is
+  shared by Gemini API discovery, Vertex discovery, and ai-config's
+  `finalizeWebSearchCapability`, which re-derives eligibility from the model
+  ID so a `supportsWebSearch: true` override cannot enable ineligible IDs such
+  as Gemini 2.5. Custom Gemini endpoints stay `false` (Vertex shares the rule
+  through `GoogleVertexClient`; see `memory-bank/architecture.md`);
+  ai-config's capability table stays provider-neutral.
 - **`tool_choice` behaves differently search-only vs. search-plus-tools.**
   The SDK drops `tool_choice` when the resolved tool list contains no
   `function` tools (the Interactions API rejects it otherwise), so a

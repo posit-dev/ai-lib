@@ -797,9 +797,9 @@ exists after `resolveModels()` has applied overrides and routing.
 
 - `resolveWebSearchServing(provider, facts)` builds the serving context
   (`openai-builtin`/`gemini-builtin` with the client base URL,
-  `openai-custom`, `gemini-custom`, or `bedrock-mantle` with region and FIPS
-  flag), or `undefined` for providers outside the policy, whose models keep
-  their already-resolved capability unchanged. `facts`
+  `openai-custom`, `gemini-custom`, `google-vertex`, or `bedrock-mantle` with
+  region and FIPS flag), or `undefined` for providers outside the policy,
+  whose models keep their already-resolved capability unchanged. `facts`
   (`WebSearchServingFacts`) must come from the host's _effective_
   credentials — the catalog connection overlaid on the stored credential,
   exactly what the client is built with — because a stored base URL, AWS
@@ -833,6 +833,27 @@ The policy rules, in order:
    `us-east-2`, `us-west-2` — deliberately narrower than Mantle inference
    availability), and no FIPS veto. An explicit `false` disables it; an
    explicit `true` cannot bypass the service gates.
+6. Gemini API (`gemini-builtin` / `gemini-custom`): search grounding is
+   implemented only by `GeminiClient` against Google's hosted Interactions
+   endpoint, so only the built-in `gemini` provider on its canonical endpoint
+   may advertise it, and only for a Gemini 3+ model ID (re-derived from the
+   model ID via `isGeminiWebSearchEligible` in `gemini-api-helpers.ts`,
+   matching `/^gemini-(\d+)(?:[.-]|$)/` with `major >= 3` — Gemini 2.x is
+   excluded because 2.5 rejects Search combined with function tools, while
+   Gemini 4 and future major versions are eligible without code changes). An
+   explicit `false` disables it; a redirected built-in endpoint, every custom
+   Gemini provider, and any ineligible ID resolve to `false`, regardless of
+   any override.
+7. Google Vertex (`google-vertex`, for both built-in and custom
+   `clientKind === "google-vertex"` providers): Vertex has no base URL
+   (requests always go to Google), so built-in and custom Vertex providers
+   share one rule. An explicit `false` disables it; otherwise finalization
+   re-derives `isGeminiWebSearchEligible(model.id)`, so an explicit `true`
+   cannot enable ineligible IDs such as Claude or Gemini 2.5. No protocol
+   rule is needed because Claude IDs fail the predicate under any protocol
+   and Gemini IDs on non-Gemini protocols already fail to chat.
+8. Providers outside this policy keep their already-resolved capability
+   unchanged (`resolveWebSearchServing` returns `undefined`).
 
 ### Databricks Native Routing (`databricks-helpers.ts`, `gemini-generate-content.ts`)
 
