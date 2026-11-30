@@ -405,6 +405,74 @@ describe("registerGoogleVertexProvider", () => {
 			expect.objectContaining({ providerId, status: "auth_error" }),
 		);
 	});
+
+	it.each(["us", "eu"] as const)(
+		"lists Gemini models from the regional-endpoint host for multi-region location %s",
+		async (location) => {
+			const requestedUrls: string[] = [];
+			vi.stubGlobal(
+				"fetch",
+				vi.fn(async (input: string | URL | Request) => {
+					const url = String(input);
+					requestedUrls.push(url);
+					const expectedGoogleUrl = `https://aiplatform.${location}.rep.googleapis.com/v1beta1/publishers/google/models`;
+					if (url === expectedGoogleUrl) {
+						return Response.json({
+							publisherModels: [{ name: "publishers/google/models/gemini-2.5-pro" }],
+						});
+					}
+					if (url === "https://aiplatform.googleapis.com/v1beta1/publishers/anthropic/models") {
+						return Response.json({ publisherModels: [] });
+					}
+					return new Response("Not Found", { status: 404, statusText: "Not Found" });
+				}),
+			);
+			const registry = new ProviderRegistry(mockLogger);
+			registerGoogleVertexProvider(registry, mockLogger);
+
+			const models = await registry.getModelsForProvider("google-vertex", {
+				type: "google-cloud",
+				project: "my-project",
+				location,
+				accessToken: "brokered-token",
+			});
+
+			expect(requestedUrls).toContain(
+				`https://aiplatform.${location}.rep.googleapis.com/v1beta1/publishers/google/models`,
+			);
+			expect(models).toContainEqual(expect.objectContaining({ id: "gemini-2.5-pro" }));
+		},
+	);
+
+	it.each(["us-central1.evil.com", "bad/loc", "US-CENTRAL1", "us central1"])(
+		"rejects malformed location %j without sending any publisher request",
+		async (location) => {
+			const fetchSpy = vi.fn(async () => Response.json({ publisherModels: [] }));
+			vi.stubGlobal("fetch", fetchSpy);
+			const onProviderStatusChange = vi.fn().mockResolvedValue(undefined);
+			const registry = new ProviderRegistry(mockLogger);
+			registerGoogleVertexProvider(registry, mockLogger, { onProviderStatusChange });
+
+			const models = await registry.getModelsForProvider("google-vertex", {
+				type: "google-cloud",
+				project: "my-project",
+				location,
+				accessToken: "brokered-token",
+			});
+
+			expect(fetchSpy).not.toHaveBeenCalled();
+			expect(models).toEqual([]);
+			expect(onProviderStatusChange).toHaveBeenCalledWith(
+				expect.objectContaining({
+					providerId: "google-vertex",
+					status: "network_error",
+					error: expect.objectContaining({
+						message: expect.stringContaining("Invalid Google Vertex location"),
+					}),
+				}),
+			);
+		},
+	);
 });
 
 describe("resolveGoogleVertexAccessToken", () => {
