@@ -10,9 +10,10 @@
  * through a single provider, routing to the appropriate AI SDK based on model ID.
  */
 
-import { createVertex } from "@ai-sdk/google-vertex";
+import { createVertex, vertex } from "@ai-sdk/google-vertex";
 import { createVertexAnthropic } from "@ai-sdk/google-vertex/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
+import type * as ai from "ai";
 import { streamText } from "ai";
 
 import { safeSdkCustomHeaders } from "../custom-headers";
@@ -21,7 +22,7 @@ import {
 	googleVertexAuthOptions,
 } from "../google-vertex-credentials";
 import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids";
-import type { LMStreamPart, Logger, Protocol } from "../types";
+import type { LMStreamPart, Logger } from "../types";
 import { normalizeProtocol } from "../types";
 import { anthropicRequestOptions } from "../utils";
 import {
@@ -30,6 +31,7 @@ import {
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
+import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
 
 /**
@@ -79,7 +81,32 @@ export class GoogleVertexClient implements ModelClient {
 			throw new Error(`Unsupported protocol for Google Vertex: ${normalizedProtocol}`);
 		}
 
-		const model = this.createModel(params.model, normalizedProtocol, params.metadata?.sessionId);
+		const isAnthropic = normalizedProtocol
+			? normalizedProtocol === "anthropic-messages"
+			: isVertexAnthropicModel(params.model);
+
+		// Hosted Google Search grounding exists only on the Vertex Gemini route.
+		// Reject an explicit request on the Anthropic partner route before any
+		// network call or cancellation registration rather than silently dropping
+		// the requested capability.
+		if (params.webSearchEnabled && isAnthropic) {
+			throw new Error(
+				`webSearchEnabled is only supported on the Google Vertex Gemini route, but this ` +
+					`request routes to the Anthropic partner API (model: ${params.model})`,
+			);
+		}
+
+		// Attach Google's server-side Search grounding tool when requested. Run
+		// the merge before model creation and cancellation registration so a
+		// local-tool name collision throws synchronously without leaking listeners.
+		let tools: Record<string, ai.Tool> | undefined = params.tools;
+		if (params.webSearchEnabled) {
+			tools = mergeProviderTools(params.tools, {
+				google_search: vertex.tools.googleSearch({}),
+			});
+		}
+
+		const model = this.createModel(params.model, isAnthropic, params.metadata?.sessionId);
 
 		// Create abort controller with cleanup to prevent EventEmitter memory leaks
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
@@ -90,10 +117,6 @@ export class GoogleVertexClient implements ModelClient {
 		// Note: Gemini thinking on Vertex requires `providerOptions.vertex` (not `google`),
 		// but the Vertex provider does not yet expose thinkingEffortLevels for Gemini models,
 		// so that path is not wired up here.
-		const isAnthropic = normalizedProtocol
-			? normalizedProtocol === "anthropic-messages"
-			: isVertexAnthropicModel(params.model);
-
 		const { providerOptions, headers: requestHeaders } = isAnthropic
 			? anthropicRequestOptions({
 					effort: params.thinkingEffort,
@@ -115,7 +138,7 @@ export class GoogleVertexClient implements ModelClient {
 			messages: messagesToSend,
 			instructions: params.systemPrompt,
 			maxOutputTokens: params.maxOutputTokens || 4096,
-			tools: params.tools,
+			tools,
 			toolChoice: params.tools ? "auto" : undefined,
 			abortSignal: abortController.signal,
 			providerOptions,
@@ -133,29 +156,18 @@ export class GoogleVertexClient implements ModelClient {
 	 * - Anthropic models -> createVertexAnthropic (native Anthropic API through Vertex)
 	 * - Gemini models -> createVertex (Google Generative AI through Vertex)
 	 *
-	 * When an explicit `protocol` is provided, it takes precedence over both
-	 * the model-ID heuristic for SDK selection AND the location heuristic:
-	 * `"anthropic-messages"` routes to global (matching recognized Anthropic
-	 * partner models), even if the model ID doesn't match the
-	 * `isVertexAnthropicModel()` pattern.
+	 * Anthropic routes always target the global endpoint (whether matched by
+	 * model ID or explicit `anthropic-messages` protocol); Gemini routes follow
+	 * the location heuristic.
 	 */
 	private createModel(
 		modelId: string,
-		protocol: Protocol | undefined,
+		isAnthropic: boolean,
 		session: string | undefined,
 	): LanguageModelV4 {
 		const googleAuthOptions = googleVertexAuthOptions(this.config.credentialSource);
 
-		const useAnthropicApi = protocol
-			? protocol === "anthropic-messages"
-			: isVertexAnthropicModel(modelId);
-
-		// Location: explicit Anthropic protocol → global (same as recognized
-		// partner models), otherwise fall through to the model-ID heuristic.
-		const location =
-			useAnthropicApi && protocol === "anthropic-messages"
-				? "global"
-				: getEffectiveLocation(modelId, this.config.location);
+		const location = isAnthropic ? "global" : getEffectiveLocation(modelId, this.config.location);
 
 		const headers = safeSdkCustomHeaders(this.config.customHeaders);
 		const loggedFetch = withRawHttpLogging(undefined, {
@@ -164,7 +176,7 @@ export class GoogleVertexClient implements ModelClient {
 			session,
 		});
 
-		if (useAnthropicApi) {
+		if (isAnthropic) {
 			return createVertexAnthropic({
 				project: this.config.project,
 				location,
