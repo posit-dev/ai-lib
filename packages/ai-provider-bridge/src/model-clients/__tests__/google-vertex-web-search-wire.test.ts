@@ -7,7 +7,7 @@ import { jsonSchema } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { AiToolWithJsonSchema, CancellationToken, Protocol } from "../../types";
+import type { AiToolWithJsonSchema, CancellationToken } from "../../types";
 import { GoogleVertexClient } from "../GoogleVertexClient";
 
 const cancellationToken: CancellationToken = {
@@ -36,8 +36,6 @@ function createClient(): GoogleVertexClient {
 }
 
 interface CaptureOptions {
-	model?: string;
-	protocol?: Protocol;
 	webSearchEnabled?: boolean;
 	tools?: Record<string, AiToolWithJsonSchema>;
 }
@@ -59,8 +57,7 @@ async function captureRequest(options: CaptureOptions): Promise<Record<string, u
 	const client = createClient();
 	try {
 		const stream = await client.chat({
-			model: options.model ?? "gemini-4-neon",
-			protocol: options.protocol,
+			model: "gemini-4-neon",
 			messages,
 			webSearchEnabled: options.webSearchEnabled,
 			tools: options.tools,
