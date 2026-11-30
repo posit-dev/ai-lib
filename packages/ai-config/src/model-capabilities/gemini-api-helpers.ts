@@ -83,41 +83,35 @@ export function getGeminiApiModelCapabilities(modelId: string): Partial<ModelInf
 }
 
 // ---------------------------------------------------------------------------
-// Server-side web search eligibility (fail-closed)
+// Server-side web search eligibility
 // ---------------------------------------------------------------------------
 
 /**
- * Models verified to support Google Search grounding on the hosted
- * Interactions endpoint. **Fail-closed**, mirroring the thinking profiles:
- * discovery is deliberately fail-open (the bridge's `isGeminiApiChatModel`), so
- * without this gate every future discovered Gemini would advertise a search
- * toggle nobody has checked — and an unverified model can fail loudly (API
- * error) or silently (an ungrounded answer).
- *
- * Gemini 2.5 is deliberately excluded: its grounding is billed per *prompt*
- * rather than per query (~$35 vs ~$14 per 1,000), which the single-tier
- * cost model cannot express, and — verified live 2026-09-05 — 2.5 rejects
- * built-in Search combined with function tools (`invalid_request: Built-in
- * tools ({google_search}) and Function Calling cannot be combined`), while
- * PA always sends local tools. 3.x accepts the combination.
+ * Matches a bare Gemini model ID's major version (`gemini-3-pro-preview`,
+ * `gemini-3.8-flash`, `gemini-4-neon`, `gemini-5-xenon`). The trailing
+ * separator or end anchor stops a non-version digit token (such as
+ * `gemini-30b`) from reading as version 30; Gemma IDs, `-latest` aliases,
+ * and unversioned IDs do not match.
  */
-const WEB_SEARCH_VERIFIED_MODELS: ReadonlySet<string> = new Set([
-	"gemini-3.5-flash",
-	"gemini-3.5-flash-lite",
-	"gemini-3.6-flash",
-	"gemini-3.7-flash",
-	"gemini-3.8-flash",
-]);
+const GEMINI_MAJOR_VERSION = /^gemini-(\d+)(?:[.-]|$)/;
 
 /**
- * Whether a model on the hosted Gemini Interactions endpoint is verified to
- * support server-side Google Search grounding. Gates capability
- * advertisement only — like thinking profiles, NOT discovery.
+ * Whether a Gemini model ID is eligible for server-side Google Search
+ * grounding. Gates capability advertisement only — NOT discovery.
  *
- * The single source of truth for both bridge discovery and web-search
- * finalization, which re-derives it from the model ID so a model override
- * cannot manufacture eligibility.
+ * Gemini 3 and newer (including Gemini 4 and future major versions) are
+ * eligible on purpose so new releases need no code change. Gemini 2.x is
+ * excluded because Gemini 2.5 rejects built-in Google Search combined with
+ * function tools (`invalid_request: Built-in tools ({google_search}) and
+ * Function Calling cannot be combined`), and PA always sends local tools.
+ * Non-chat models (image, TTS, live) are excluded by discovery rather than
+ * this predicate.
+ *
+ * The single source of truth for Gemini API discovery, Vertex discovery, and
+ * web-search finalization, which re-derives eligibility from the model ID so
+ * a model override cannot manufacture it.
  */
-export function isGeminiWebSearchVerified(modelId: string): boolean {
-	return WEB_SEARCH_VERIFIED_MODELS.has(modelId);
+export function isGeminiWebSearchEligible(modelId: string): boolean {
+	const match = GEMINI_MAJOR_VERSION.exec(modelId);
+	return match !== null && Number(match[1]) >= 3;
 }

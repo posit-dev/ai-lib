@@ -83,6 +83,15 @@ describe("resolveWebSearchServing", () => {
 		});
 	});
 
+	it("classifies built-in and custom Google Vertex providers", () => {
+		expect(resolveWebSearchServing({ id: "google-vertex", clientKind: "google-vertex" })).toEqual({
+			kind: "google-vertex",
+		});
+		expect(resolveWebSearchServing({ id: "my-vertex", clientKind: "google-vertex" })).toEqual({
+			kind: "google-vertex",
+		});
+	});
+
 	it("returns undefined for providers outside the policy", () => {
 		expect(resolveWebSearchServing({ id: "anthropic", clientKind: "anthropic" })).toBeUndefined();
 		expect(
@@ -308,9 +317,9 @@ describe("finalizeWebSearchCapability", () => {
 	describe("Gemini", () => {
 		const GEMINI_BUILTIN: WebSearchServing = { kind: "gemini-builtin" };
 		const GEMINI_CUSTOM: WebSearchServing = { kind: "gemini-custom" };
-		// The discovered stand-in for a verified 3.x model on Google-hosted
-		// discovery (the bridge gates discovery on its verified-model list).
-		const VERIFIED = { supportsWebSearch: true };
+		// The discovered stand-in for an eligible Gemini 3+ model on Google-hosted
+		// discovery (the bridge gates discovery on isGeminiWebSearchEligible).
+		const ELIGIBLE = { supportsWebSearch: true };
 
 		it("classifies the built-in Gemini provider and custom Gemini providers", () => {
 			expect(resolveWebSearchServing({ id: "gemini", clientKind: "gemini" })).toEqual({
@@ -321,18 +330,18 @@ describe("finalizeWebSearchCapability", () => {
 			});
 		});
 
-		it("enables a verified model on the canonical endpoint", () => {
+		it("enables an eligible Gemini 3+ model on the canonical endpoint", () => {
 			expect(
 				finalizeWebSearchCapability(
-					makeResolved("gemini-3.8-flash", VERIFIED),
+					makeResolved("gemini-4-neon", ELIGIBLE),
 					undefined,
 					GEMINI_BUILTIN,
 				),
 			).toBe(true);
 			expect(
 				finalizeWebSearchCapability(
-					makeResolved("gemini-3.8-flash", {
-						...VERIFIED,
+					makeResolved("gemini-4-neon", {
+						...ELIGIBLE,
 						resolvedBaseUrl: "https://generativelanguage.googleapis.com/v1beta",
 					}),
 					undefined,
@@ -344,8 +353,8 @@ describe("finalizeWebSearchCapability", () => {
 		it("fails closed on a redirected built-in endpoint, even with an explicit opt-in", () => {
 			expect(
 				finalizeWebSearchCapability(
-					makeResolved("gemini-3.8-flash", {
-						...VERIFIED,
+					makeResolved("gemini-4-neon", {
+						...ELIGIBLE,
 						resolvedBaseUrl: "https://gateway.example.com/gemini",
 					}),
 					true,
@@ -356,7 +365,7 @@ describe("finalizeWebSearchCapability", () => {
 
 		it("fails closed when the client itself is redirected (credential base URL)", () => {
 			expect(
-				finalizeWebSearchCapability(makeResolved("gemini-3.8-flash", VERIFIED), undefined, {
+				finalizeWebSearchCapability(makeResolved("gemini-4-neon", ELIGIBLE), undefined, {
 					kind: "gemini-builtin",
 					clientBaseUrl: "https://gateway.example.com/gemini",
 				}),
@@ -365,15 +374,11 @@ describe("finalizeWebSearchCapability", () => {
 
 		it("honors an explicit opt-out on the canonical endpoint", () => {
 			expect(
-				finalizeWebSearchCapability(
-					makeResolved("gemini-3.8-flash", VERIFIED),
-					false,
-					GEMINI_BUILTIN,
-				),
+				finalizeWebSearchCapability(makeResolved("gemini-4-neon", ELIGIBLE), false, GEMINI_BUILTIN),
 			).toBe(false);
 		});
 
-		it("never enables an unverified model, even when an override opts it in", () => {
+		it("never enables an ineligible model, even when an override opts it in", () => {
 			// resolveModels applies overrides onto the model record before
 			// finalization, so an override leaves supportsWebSearch true here.
 			expect(
@@ -387,10 +392,50 @@ describe("finalizeWebSearchCapability", () => {
 
 		it("never enables for custom Gemini providers, even with an explicit opt-in", () => {
 			expect(
+				finalizeWebSearchCapability(makeResolved("gemini-4-neon", ELIGIBLE), true, GEMINI_CUSTOM),
+			).toBe(false);
+		});
+	});
+
+	describe("Google Vertex", () => {
+		const GOOGLE_VERTEX: WebSearchServing = { kind: "google-vertex" };
+
+		it("enables an eligible Gemini 3+ model", () => {
+			expect(
 				finalizeWebSearchCapability(
-					makeResolved("gemini-3.8-flash", VERIFIED),
+					makeResolved("gemini-4-neon", { supportsWebSearch: true }),
+					undefined,
+					GOOGLE_VERTEX,
+				),
+			).toBe(true);
+		});
+
+		it("honors an explicit opt-out", () => {
+			expect(
+				finalizeWebSearchCapability(
+					makeResolved("gemini-4-neon", { supportsWebSearch: true }),
+					false,
+					GOOGLE_VERTEX,
+				),
+			).toBe(false);
+		});
+
+		it("never enables Claude models, even with an explicit opt-in", () => {
+			expect(
+				finalizeWebSearchCapability(
+					makeResolved("claude-sonnet-4-5", { supportsWebSearch: true }),
 					true,
-					GEMINI_CUSTOM,
+					GOOGLE_VERTEX,
+				),
+			).toBe(false);
+		});
+
+		it("never enables an ineligible Gemini 2.5 model, even when an override opts it in", () => {
+			expect(
+				finalizeWebSearchCapability(
+					makeResolved("gemini-2.5-flash", { supportsWebSearch: true }),
+					true,
+					GOOGLE_VERTEX,
 				),
 			).toBe(false);
 		});

@@ -26,12 +26,18 @@
  * 5. Bedrock requires a documented Mantle GPT family, the Mantle Responses
  *    route, a web-search-enabled region, and no FIPS veto. An explicit
  *    `false` disables it; an explicit `true` cannot bypass the service gates.
- * 6. Gemini search grounding is implemented only by `GeminiClient` against
+ * 6. Gemini API search grounding is implemented only by `GeminiClient` against
  *    Google's hosted Interactions endpoint, so only the built-in `gemini`
  *    provider on its canonical endpoint may advertise it, and only for a
- *    verified model ID. A redirected built-in endpoint and every custom
- *    Gemini provider resolve to `false`, regardless of any override.
- * 7. Providers outside this policy keep their already-resolved capability
+ *    Gemini 3+ model ID (`isGeminiWebSearchEligible`). An explicit `false`
+ *    disables it; a redirected built-in endpoint and every custom Gemini
+ *    provider resolve to `false`, regardless of any override.
+ * 7. Google Vertex (`clientKind === "google-vertex"`, built-in or custom)
+ *    always sends requests to Google and advertises search grounding for
+ *    Gemini 3+ model IDs (`isGeminiWebSearchEligible`). An explicit `false`
+ *    disables it; an explicit `true` cannot enable ineligible IDs (such as
+ *    Claude or Gemini 2.5).
+ * 8. Providers outside this policy keep their already-resolved capability
  *    unchanged (no context is built for them).
  */
 
@@ -40,7 +46,7 @@ import { BEDROCK_DEFAULTS } from "../defaults.js";
 import type { ResolvedModelInfo } from "../types.js";
 import type { ClientKind } from "../vocabulary.js";
 import { getBedrockMantleModelCapabilities } from "./bedrock-mantle-helpers.js";
-import { isGeminiWebSearchVerified } from "./gemini-api-helpers.js";
+import { isGeminiWebSearchEligible } from "./gemini-api-helpers.js";
 
 /**
  * AWS regions where Bedrock Mantle web search is available — deliberately
@@ -78,6 +84,7 @@ export type WebSearchServing =
 			readonly clientBaseUrl?: string;
 	  }
 	| { readonly kind: "gemini-custom" }
+	| { readonly kind: "google-vertex" }
 	| {
 			readonly kind: "bedrock-mantle";
 			/** Effective AWS region (credential-synthesis fallback applied). */
@@ -118,7 +125,7 @@ export interface WebSearchServingFacts {
 
 /**
  * Build the serving context for one catalog provider, or `undefined` when
- * the provider is outside the web-search policy (rule 7).
+ * the provider is outside the web-search policy (rule 8).
  *
  * @param provider - The resolved catalog entry's identity (id, clientKind).
  * @param facts - The effective serving facts (see {@link WebSearchServingFacts}).
@@ -144,6 +151,9 @@ export function resolveWebSearchServing(
 		return provider.id === "gemini"
 			? { kind: "gemini-builtin", clientBaseUrl: facts.clientBaseUrl }
 			: { kind: "gemini-custom" };
+	}
+	if (provider.clientKind === "google-vertex") {
+		return { kind: "google-vertex" };
 	}
 	if (provider.clientKind === "aws") {
 		return {
@@ -194,10 +204,23 @@ export function finalizeWebSearchCapability(
 		if (!isCanonicalGeminiEndpoint(model.resolvedBaseUrl ?? serving.clientBaseUrl)) {
 			return false;
 		}
-		// Like the Bedrock family rule, the verified-model gate is re-derived
-		// from the model ID rather than read from the (possibly overridden)
-		// model record, so an explicit `true` cannot bypass it.
-		return isGeminiWebSearchVerified(model.id);
+		// Like the Bedrock family rule, the version gate is re-derived from the
+		// model ID rather than read from the (possibly overridden) model record,
+		// so an explicit `true` cannot bypass it.
+		return isGeminiWebSearchEligible(model.id);
+	}
+
+	if (serving.kind === "google-vertex") {
+		// Rule 7: Vertex has no base URL (requests always go to Google), so
+		// built-in and custom Vertex providers share this rule. Eligibility is
+		// re-derived from the model ID so an explicit `true` cannot enable
+		// Claude or Gemini 2.5. No protocol rule is needed: Claude IDs fail
+		// the predicate under any protocol, and Gemini IDs on non-Gemini
+		// protocols already fail to chat.
+		if (explicit === false) {
+			return false;
+		}
+		return isGeminiWebSearchEligible(model.id);
 	}
 
 	if (serving.kind === "bedrock-mantle") {
