@@ -3,7 +3,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { ResolvedProviderId } from "ai-config";
-import { getAnthropicModelCapabilities, isVertexLocation } from "ai-config";
+import {
+	getAnthropicModelCapabilities,
+	isVertexLocation,
+	isGeminiWebSearchEligible,
+} from "ai-config";
 
 import { additiveHeaderRecord } from "../custom-headers";
 import {
@@ -426,7 +430,7 @@ function createGoogleVertexModelFetcher(
 							"image/webp",
 							"application/pdf",
 						],
-						supportsWebSearch: false,
+						supportsWebSearch: isGeminiWebSearchEligible(id),
 						maxContextLength: model.inputTokenLimit || 1000000,
 					});
 				}

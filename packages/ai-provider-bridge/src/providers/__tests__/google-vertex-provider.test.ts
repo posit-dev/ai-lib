@@ -385,6 +385,36 @@ describe("registerGoogleVertexProvider", () => {
 		expect(models.every((model) => model.providerId === providerId)).toBe(true);
 	});
 
+	it("advertises web search only for eligible Gemini models during discovery", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string | URL | Request) => {
+				const url = String(input);
+				const publisherModels = url.includes("/google/")
+					? [
+							{ name: "publishers/google/models/gemini-4-neon" },
+							{ name: "publishers/google/models/gemini-2.5-flash" },
+						]
+					: [{ name: "publishers/anthropic/models/claude-sonnet-4-6" }];
+				return Response.json({ publisherModels });
+			}),
+		);
+		const registry = new ProviderRegistry(mockLogger);
+		registerGoogleVertexProvider(registry, mockLogger);
+
+		const models = await registry.getModelsForProvider("google-vertex", {
+			type: "google-cloud",
+			project: "my-project",
+			location: "us-central1",
+			accessToken: "brokered-token",
+		});
+
+		const byId = new Map(models.map((m) => [m.id, m.supportsWebSearch]));
+		expect(byId.get("gemini-4-neon")).toBe(true);
+		expect(byId.get("gemini-2.5-flash")).toBe(false);
+		expect(byId.get("claude-sonnet-4-6")).toBe(false);
+	});
+
 	it("attributes custom Vertex authentication failures to the custom provider", async () => {
 		const onProviderStatusChange = vi.fn().mockResolvedValue(undefined);
 		const registry = new ProviderRegistry(mockLogger);
@@ -792,7 +822,7 @@ describe("GoogleVertexClient location heuristic", () => {
 	// The actual location-with-protocol behavior is tested indirectly:
 	// GoogleVertexClient.createModel is private, so we verify the exported
 	// helpers produce the right inputs and trust that createModel's
-	// `useAnthropicApi && protocol === "anthropic-messages"` → "global" branch
+	// `isAnthropic ? "global" : getEffectiveLocation(...)` branch
 	// is covered by the type-checked implementation.
 });
 

@@ -7,7 +7,7 @@ import {
 	GEMINI_API_VERSION,
 	GEMINI_HOST,
 	inferModelCapabilities,
-	isGeminiWebSearchVerified,
+	isGeminiWebSearchEligible,
 } from "ai-config";
 
 import {
@@ -69,13 +69,10 @@ function buildGeminiModel(
 		// advertise no levels. (ai-config's table levels serve Vertex and
 		// other inference consumers, not this path.)
 		thinkingEffortLevels: profile ? Object.keys(profile.effortToWireLevel) : undefined,
-		// Server-side Google Search grounding is implemented only by
-		// GeminiClient against Google's hosted Interactions endpoint, and is
-		// gated on an explicit verified-model list because discovery is
-		// fail-open — an unverified model must not advertise the toggle.
-		// Custom Gemini endpoints and Vertex stay false. (ai-config's table
-		// stays provider-neutral, like its thinking levels.)
-		supportsWebSearch: googleHosted && isGeminiWebSearchVerified(id),
+		// Server-side Google Search grounding is sent only to Google's hosted
+		// Interactions endpoint (not custom Gemini endpoints) and only for
+		// Gemini 3+ models (2.x rejects Search combined with function tools).
+		supportsWebSearch: googleHosted && isGeminiWebSearchEligible(id),
 	};
 }
 

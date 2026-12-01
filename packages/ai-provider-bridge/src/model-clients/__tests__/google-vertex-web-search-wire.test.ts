@@ -1,0 +1,154 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (C) 2026 Posit Software, PBC. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
+import type { ModelMessage } from "ai";
+import { jsonSchema } from "ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
+import type { AiToolWithJsonSchema, CancellationToken } from "../../types";
+import { GoogleVertexClient } from "../GoogleVertexClient";
+
+const cancellationToken: CancellationToken = {
+	isCancellationRequested: false,
+	onCancellationRequested: () => ({ dispose() {} }),
+};
+
+const messages: ModelMessage[] = [{ role: "user", content: "Hello" }];
+
+function localFunctionTool(): AiToolWithJsonSchema {
+	return {
+		description: "Look up a value",
+		inputSchema: jsonSchema({
+			type: "object",
+			properties: { query: { type: "string" } },
+		}),
+	};
+}
+
+function createClient(): GoogleVertexClient {
+	return new GoogleVertexClient({
+		project: "test-project",
+		location: "us-central1",
+		credentialSource: { kind: "brokered", accessToken: "test-token" },
+	});
+}
+
+interface CaptureOptions {
+	webSearchEnabled?: boolean;
+	tools?: Record<string, AiToolWithJsonSchema>;
+}
+
+/**
+ * Drive a Vertex chat request through a stubbed fetch and return the parsed
+ * request body. The mocked stream is empty; only the outbound request matters.
+ */
+async function captureRequest(options: CaptureOptions): Promise<Record<string, unknown>> {
+	const fetchCapture = createRawFetchCapture(
+		async () =>
+			new Response("", {
+				status: 200,
+				headers: { "content-type": "text/event-stream" },
+			}),
+	);
+	vi.stubGlobal("fetch", fetchCapture.mock);
+
+	const client = createClient();
+	try {
+		const stream = await client.chat({
+			model: "gemini-4-neon",
+			messages,
+			webSearchEnabled: options.webSearchEnabled,
+			tools: options.tools,
+			cancellationToken,
+		});
+		for await (const _part of stream) {
+			// Drain the minimal mocked event stream.
+		}
+	} catch {
+		// The mocked stream is minimal; only the serialized request body matters.
+	}
+
+	const [, init] = fetchCapture.single();
+	return JSON.parse(String(init?.body));
+}
+
+describe("Google Vertex web search wire requests", () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it("serializes googleSearch alongside functionDeclarations with VALIDATED mode when search is enabled", async () => {
+		const requestBody = await captureRequest({
+			webSearchEnabled: true,
+			tools: { lookup: localFunctionTool() },
+		});
+
+		expect(requestBody.tools).toEqual([
+			{ googleSearch: {} },
+			{
+				functionDeclarations: [
+					{
+						name: "lookup",
+						description: "Look up a value",
+						parametersJsonSchema: { type: "object", properties: { query: { type: "string" } } },
+					},
+				],
+			},
+		]);
+		expect(requestBody.toolConfig).toEqual({
+			functionCallingConfig: { mode: "VALIDATED" },
+		});
+	});
+
+	it("omits both tools and toolConfig when search is disabled", async () => {
+		const requestBody = await captureRequest({ webSearchEnabled: false });
+
+		expect(requestBody).not.toHaveProperty("tools");
+		expect(requestBody).not.toHaveProperty("toolConfig");
+	});
+
+	it.each([
+		["Anthropic model ID", { model: "claude-sonnet-4-6" }],
+		[
+			"explicit anthropic-messages protocol",
+			{ model: "custom-model", protocol: "anthropic-messages" as const },
+		],
+	])(
+		"rejects webSearchEnabled on the Anthropic route (%s) before any request",
+		async (_name, route) => {
+			const fetchCapture = createRawFetchCapture(async () => new Response());
+			vi.stubGlobal("fetch", fetchCapture.mock);
+			const client = createClient();
+
+			await expect(
+				client.chat({
+					model: route.model,
+					protocol: route.protocol,
+					messages,
+					webSearchEnabled: true,
+					cancellationToken,
+				}),
+			).rejects.toThrow(/Anthropic/);
+			expect(fetchCapture.mock).not.toHaveBeenCalled();
+		},
+	);
+
+	it("rejects a local tool occupying the reserved google_search key before any request", async () => {
+		const fetchCapture = createRawFetchCapture(async () => new Response());
+		vi.stubGlobal("fetch", fetchCapture.mock);
+		const client = createClient();
+
+		await expect(
+			client.chat({
+				model: "gemini-4-neon",
+				messages,
+				webSearchEnabled: true,
+				tools: { google_search: localFunctionTool() },
+				cancellationToken,
+			}),
+		).rejects.toThrow(/local tool named "google_search"/);
+		expect(fetchCapture.mock).not.toHaveBeenCalled();
+	});
+});
