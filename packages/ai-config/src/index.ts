@@ -227,6 +227,9 @@ export type {
 	PortkeyKeyType,
 } from "./portkey-connection.js";
 
+// --- Google Vertex location validation -------------------------------------
+export { isVertexLocation } from "./vertex-location.js";
+
 // --- Deep resolver seam (owns the precedence stack) ------------------------
 export { resolveProviderCatalog, resolveProviderCatalogReport } from "./resolve-catalog.js";
 export type {

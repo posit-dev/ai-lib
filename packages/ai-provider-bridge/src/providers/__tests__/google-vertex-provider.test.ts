@@ -405,6 +405,145 @@ describe("registerGoogleVertexProvider", () => {
 			expect.objectContaining({ providerId, status: "auth_error" }),
 		);
 	});
+
+	it.each(["us", "eu"] as const)(
+		"lists Gemini from the regional-endpoint host and Claude from global for multi-region %s",
+		async (location) => {
+			vi.stubGlobal(
+				"fetch",
+				vi.fn(async (input: string | URL | Request) => {
+					const url = String(input);
+					if (
+						url ===
+						`https://aiplatform.${location}.rep.googleapis.com/v1beta1/publishers/google/models`
+					) {
+						return Response.json({
+							publisherModels: [{ name: "publishers/google/models/gemini-2.5-pro" }],
+						});
+					}
+					if (url === "https://aiplatform.googleapis.com/v1beta1/publishers/anthropic/models") {
+						return Response.json({
+							publisherModels: [{ name: "publishers/anthropic/models/claude-sonnet-4-6" }],
+						});
+					}
+					return new Response("Not Found", { status: 404, statusText: "Not Found" });
+				}),
+			);
+			const registry = new ProviderRegistry(mockLogger);
+			registerGoogleVertexProvider(registry, mockLogger);
+
+			const models = await registry.getModelsForProvider("google-vertex", {
+				type: "google-cloud",
+				project: "my-project",
+				location,
+				accessToken: "brokered-token",
+			});
+
+			expect(models).toEqual(
+				expect.arrayContaining([
+					expect.objectContaining({ id: "gemini-2.5-pro" }),
+					expect.objectContaining({ id: "claude-sonnet-4-6" }),
+				]),
+			);
+		},
+	);
+
+	it("normalizes uppercase and surrounding whitespace in configured locations", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string | URL | Request) => {
+				const url = String(input);
+				if (url === "https://aiplatform.us.rep.googleapis.com/v1beta1/publishers/google/models") {
+					return Response.json({
+						publisherModels: [{ name: "publishers/google/models/gemini-2.5-pro" }],
+					});
+				}
+				if (url === "https://aiplatform.googleapis.com/v1beta1/publishers/anthropic/models") {
+					return Response.json({
+						publisherModels: [{ name: "publishers/anthropic/models/claude-sonnet-4-6" }],
+					});
+				}
+				return new Response("Not Found", { status: 404, statusText: "Not Found" });
+			}),
+		);
+		const registry = new ProviderRegistry(mockLogger);
+		registerGoogleVertexProvider(registry, mockLogger);
+
+		const models = await registry.getModelsForProvider("google-vertex", {
+			type: "google-cloud",
+			project: "my-project",
+			location: " US ",
+			accessToken: "brokered-token",
+		});
+
+		expect(models).toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ id: "gemini-2.5-pro" }),
+				expect.objectContaining({ id: "claude-sonnet-4-6" }),
+			]),
+		);
+	});
+
+	it("rejects a malformed location as config_error without sending any publisher request", async () => {
+		const fetchSpy = vi.fn(async () => Response.json({ publisherModels: [] }));
+		vi.stubGlobal("fetch", fetchSpy);
+		const onProviderStatusChange = vi.fn().mockResolvedValue(undefined);
+		const registry = new ProviderRegistry(mockLogger);
+		registerGoogleVertexProvider(registry, mockLogger, { onProviderStatusChange });
+
+		const models = await registry.getModelsForProvider("google-vertex", {
+			type: "google-cloud",
+			project: "my-project",
+			location: "us-central1.evil.com",
+			accessToken: "brokered-token",
+		});
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(models).toEqual([]);
+		expect(onProviderStatusChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				providerId: "google-vertex",
+				status: "config_error",
+				error: expect.objectContaining({
+					code: "invalid_location",
+					message: expect.stringContaining("Invalid Google Vertex location"),
+				}),
+			}),
+		);
+	});
+
+	it("reports a malformed location as config_error even when GOOGLE_APPLICATION_CREDENTIALS is missing", async () => {
+		const fetchSpy = vi.fn(async () => Response.json({ publisherModels: [] }));
+		vi.stubGlobal("fetch", fetchSpy);
+		const onProviderStatusChange = vi.fn().mockResolvedValue(undefined);
+		const registry = new ProviderRegistry(mockLogger);
+		registerGoogleVertexProvider(
+			registry,
+			mockLogger,
+			{ onProviderStatusChange },
+			{ GOOGLE_APPLICATION_CREDENTIALS: "/nonexistent/path/to/adc.json" },
+		);
+
+		const models = await registry.getModelsForProvider("google-vertex", {
+			type: "google-cloud",
+			project: "my-project",
+			location: "bad/loc",
+		});
+
+		expect(fetchSpy).not.toHaveBeenCalled();
+		expect(authMocks.googleAuth).not.toHaveBeenCalled();
+		expect(models).toEqual([]);
+		expect(onProviderStatusChange).toHaveBeenCalledWith(
+			expect.objectContaining({
+				providerId: "google-vertex",
+				status: "config_error",
+				error: expect.objectContaining({
+					code: "invalid_location",
+					message: expect.stringContaining("Invalid Google Vertex location"),
+				}),
+			}),
+		);
+	});
 });
 
 describe("resolveGoogleVertexAccessToken", () => {
@@ -642,10 +781,12 @@ describe("GoogleVertexClient location heuristic", () => {
 		expect(getEffectiveLocation("claude-sonnet-4-6", "us-central1")).toBe("global");
 	});
 
-	it("routes unrecognized model IDs to configured location", () => {
+	it("routes unrecognized model IDs to normalized configured location", () => {
 		// A model ID that doesn't match the anthropic pattern
 		expect(isVertexAnthropicModel("my-custom-model")).toBe(false);
 		expect(getEffectiveLocation("my-custom-model", "us-central1")).toBe("us-central1");
+		expect(getEffectiveLocation("gemini-2.5-pro", " US-CENTRAL1 ")).toBe("us-central1");
+		expect(getEffectiveLocation("gemini-2.5-pro", " US ")).toBe("us");
 	});
 
 	// The actual location-with-protocol behavior is tested indirectly:

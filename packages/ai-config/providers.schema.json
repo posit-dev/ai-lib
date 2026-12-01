@@ -3009,7 +3009,7 @@
                     "description": "Google Cloud connection settings for Vertex AI.",
                     "properties": {
                       "location": {
-                        "description": "Google Cloud region for Vertex AI, such as `us-central1`.",
+                        "description": "Google Cloud location for Vertex AI: `global`, a multi-region (`us` or `eu`), or a regional endpoint such as `us-central1`.",
                         "type": "string"
                       },
                       "project": {
@@ -6431,7 +6431,7 @@
               "description": "Google Cloud connection settings for Vertex AI.",
               "properties": {
                 "location": {
-                  "description": "Google Cloud region for Vertex AI, such as `us-central1`.",
+                  "description": "Google Cloud location for Vertex AI: `global`, a multi-region (`us` or `eu`), or a regional endpoint such as `us-central1`.",
                   "type": "string"
                 },
                 "project": {

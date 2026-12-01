@@ -3,7 +3,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { ResolvedProviderId } from "ai-config";
-import { getAnthropicModelCapabilities } from "ai-config";
+import { getAnthropicModelCapabilities, isVertexLocation } from "ai-config";
 
 import { additiveHeaderRecord } from "../custom-headers";
 import {
@@ -24,7 +24,7 @@ import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
 export interface GoogleVertexProviderStatusUpdate {
 	providerId: string;
 	authMethodId: string;
-	status: "ok" | "auth_error" | "network_error";
+	status: "ok" | "auth_error" | "network_error" | "config_error";
 	error?: {
 		code: string;
 		message: string;
@@ -192,7 +192,11 @@ async function fetchPublisherModels(
 	// v1beta1 is required — the publisher model listing endpoint is not available in v1
 	// https://docs.cloud.google.com/vertex-ai/docs/reference/rest/v1beta1/publishers.models/list
 	const host =
-		location === "global" ? "aiplatform.googleapis.com" : `${location}-aiplatform.googleapis.com`;
+		location === "global"
+			? "aiplatform.googleapis.com"
+			: location === "us" || location === "eu"
+				? `aiplatform.${location}.rep.googleapis.com`
+				: `${location}-aiplatform.googleapis.com`;
 	const url = `https://${host}/v1beta1/publishers/${publisher}/models`;
 	const response = await fetch(url, {
 		headers: additiveHeaderRecord(
@@ -319,16 +323,34 @@ function createGoogleVertexModelFetcher(
 				return cachedModels;
 			}
 
+			// 4. Validate configured location before touching credentials or sending requests
+			const rawLocation = credentials.location || "us-central1";
+			const location = rawLocation.trim().toLowerCase();
+			if (!isVertexLocation(location)) {
+				const message = `Invalid Google Vertex location "${rawLocation}". Expected a location like global, us, eu, or us-central1.`;
+				logger.warn(`[GoogleVertex] ${message}`);
+				await callbacks?.onProviderStatusChange?.({
+					providerId,
+					authMethodId: "google-cloud",
+					status: "config_error",
+					error: {
+						code: "invalid_location",
+						message,
+					},
+				});
+				cachedModels = null;
+				lastFetch = 0;
+				return [];
+			}
+
 			const credentialSource = resolveGoogleVertexCredentialSource(
 				credentials.accessToken,
 				credentialEnvironment,
 			);
 			const sourceDescription = describeGoogleVertexCredentialSource(credentialSource);
 
-			// 4. Try to fetch from Vertex AI API
+			// 5. Try to fetch from Vertex AI API
 			try {
-				const location = credentials.location || "us-central1";
-
 				logger.info(
 					`[GoogleVertex] Fetching models from Vertex AI API (project=${credentials.project}, location=${location}, anthropicLocation=global)`,
 				);

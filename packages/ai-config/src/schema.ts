@@ -247,7 +247,9 @@ export const googleCloudConfigSchema = z
 		project: z.string().describe("Google Cloud project id for Vertex AI.").optional(),
 		location: z
 			.string()
-			.describe("Google Cloud region for Vertex AI, such as `us-central1`.")
+			.describe(
+				"Google Cloud location for Vertex AI: `global`, a multi-region (`us` or `eu`), or a regional endpoint such as `us-central1`.",
+			)
 			.optional(),
 	})
 	.strict()
