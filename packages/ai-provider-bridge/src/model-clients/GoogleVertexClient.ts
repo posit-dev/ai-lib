@@ -48,7 +48,7 @@ export function isVertexAnthropicModel(modelId: string): boolean {
 export function getEffectiveLocation(modelId: string, configuredLocation: string): string {
 	if (isVertexAnthropicModel(modelId)) return "global";
 	if (/-preview(-\d+)?$/.test(modelId)) return "global";
-	return configuredLocation;
+	return configuredLocation.trim().toLowerCase();
 }
 
 export interface GoogleVertexClientConfig {
