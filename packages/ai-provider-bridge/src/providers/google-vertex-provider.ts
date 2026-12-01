@@ -3,7 +3,11 @@
  *--------------------------------------------------------------------------------------------*/
 
 import type { ResolvedProviderId } from "ai-config";
-import { getAnthropicModelCapabilities, isVertexLocation, isGeminiWebSearchEligible } from "ai-config";
+import {
+	getAnthropicModelCapabilities,
+	isVertexLocation,
+	isGeminiWebSearchEligible,
+} from "ai-config";
 
 import { additiveHeaderRecord } from "../custom-headers";
 import {
