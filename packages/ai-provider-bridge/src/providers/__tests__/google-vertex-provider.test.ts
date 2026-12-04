@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { mintCustomProviderId } from "ai-config";
+import { getGeminiGenerateContentProfile, mintCustomProviderId } from "ai-config";
 import { captureProviderEnvironment } from "ai-credentials/store-backend";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -413,6 +413,38 @@ describe("registerGoogleVertexProvider", () => {
 		expect(byId.get("gemini-4-neon")).toBe(true);
 		expect(byId.get("gemini-2.5-flash")).toBe(false);
 		expect(byId.get("claude-sonnet-4-6")).toBe(false);
+	});
+
+	it("advertises Gemini thinking effort levels from the generateContent profile", async () => {
+		vi.stubGlobal(
+			"fetch",
+			vi.fn(async (input: string | URL | Request) => {
+				const url = String(input);
+				const publisherModels = url.includes("/google/")
+					? [
+							{ name: "publishers/google/models/gemini-4-neon" },
+							{ name: "publishers/google/models/gemini-2.0-flash" },
+						]
+					: [];
+				return Response.json({ publisherModels });
+			}),
+		);
+		const registry = new ProviderRegistry(mockLogger);
+		registerGoogleVertexProvider(registry, mockLogger);
+
+		const models = await registry.getModelsForProvider("google-vertex", {
+			type: "google-cloud",
+			project: "my-project",
+			location: "us-central1",
+			accessToken: "brokered-token",
+		});
+
+		const byId = new Map(models.map((m) => [m.id, m.thinkingEffortLevels]));
+		const profile = getGeminiGenerateContentProfile("gemini-4-neon");
+		expect(profile).toBeDefined();
+		expect(byId.get("gemini-4-neon")).toEqual(profile?.thinkingEffortLevels);
+		expect(byId.has("gemini-2.0-flash")).toBe(true);
+		expect(byId.get("gemini-2.0-flash")).toBeUndefined();
 	});
 
 	it("attributes custom Vertex authentication failures to the custom provider", async () => {

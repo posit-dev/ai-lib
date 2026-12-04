@@ -36,6 +36,8 @@ function createClient(): GoogleVertexClient {
 }
 
 interface CaptureOptions {
+	model?: string;
+	thinkingEffort?: string;
 	webSearchEnabled?: boolean;
 	tools?: Record<string, AiToolWithJsonSchema>;
 }
@@ -57,8 +59,9 @@ async function captureRequest(options: CaptureOptions): Promise<Record<string, u
 	const client = createClient();
 	try {
 		const stream = await client.chat({
-			model: "gemini-4-neon",
+			model: options.model ?? "gemini-4-neon",
 			messages,
+			thinkingEffort: options.thinkingEffort,
 			webSearchEnabled: options.webSearchEnabled,
 			tools: options.tools,
 			cancellationToken,
@@ -74,11 +77,11 @@ async function captureRequest(options: CaptureOptions): Promise<Record<string, u
 	return JSON.parse(String(init?.body));
 }
 
-describe("Google Vertex web search wire requests", () => {
-	afterEach(() => {
-		vi.unstubAllGlobals();
-	});
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
 
+describe("Google Vertex web search wire requests", () => {
 	it("serializes googleSearch alongside functionDeclarations with VALIDATED mode when search is enabled", async () => {
 		const requestBody = await captureRequest({
 			webSearchEnabled: true,
@@ -150,5 +153,30 @@ describe("Google Vertex web search wire requests", () => {
 			}),
 		).rejects.toThrow(/local tool named "google_search"/);
 		expect(fetchCapture.mock).not.toHaveBeenCalled();
+	});
+});
+
+describe("Google Vertex Gemini thinking wire requests", () => {
+	it("sends the chosen thinking level with thought summaries for a profiled model", async () => {
+		const requestBody = await captureRequest({ thinkingEffort: "xhigh" });
+
+		expect(requestBody.generationConfig).toMatchObject({
+			thinkingConfig: { thinkingLevel: "xhigh", includeThoughts: true },
+		});
+	});
+
+	it("sends no thinkingConfig when no effort is set", async () => {
+		const requestBody = await captureRequest({});
+
+		expect(requestBody.generationConfig).not.toHaveProperty("thinkingConfig");
+	});
+
+	it("sends no thinkingConfig for a model without a generateContent profile", async () => {
+		const requestBody = await captureRequest({
+			model: "gemini-2.0-flash",
+			thinkingEffort: "high",
+		});
+
+		expect(requestBody.generationConfig).not.toHaveProperty("thinkingConfig");
 	});
 });
