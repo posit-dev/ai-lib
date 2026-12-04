@@ -5,6 +5,7 @@
 import type { ResolvedProviderId } from "ai-config";
 import {
 	getAnthropicModelCapabilities,
+	getGeminiGenerateContentProfile,
 	isVertexLocation,
 	isGeminiWebSearchEligible,
 } from "ai-config";
@@ -412,6 +413,10 @@ function createGoogleVertexModelFetcher(
 					if (!id.includes("gemini")) continue;
 					if (/embedding|image|computer-use/.test(id)) continue;
 
+					// GoogleVertexClient maps efforts through the same profile, so
+					// every advertised level is one the request can express.
+					const profile = getGeminiGenerateContentProfile(id);
+
 					freshModels.push({
 						id,
 						name: geminiDisplayName(id),
@@ -432,6 +437,7 @@ function createGoogleVertexModelFetcher(
 						],
 						supportsWebSearch: isGeminiWebSearchEligible(id),
 						maxContextLength: model.inputTokenLimit || 1000000,
+						thinkingEffortLevels: profile ? [...profile.thinkingEffortLevels] : undefined,
 					});
 				}
 

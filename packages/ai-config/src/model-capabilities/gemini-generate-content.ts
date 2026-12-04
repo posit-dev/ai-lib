@@ -234,7 +234,7 @@ function variantLabel(normalizedId: string): string {
 /**
  * Variant profile for the Gemini generateContent API, derived from a model id
  * or Databricks endpoint name. Returns undefined when the variant is not
- * positively reconstructable — callers must then NOT route natively.
+ * positively reconstructable, meaning no thinking mapping is known for it.
  */
 export function getGeminiGenerateContentProfile(
 	modelId: string,

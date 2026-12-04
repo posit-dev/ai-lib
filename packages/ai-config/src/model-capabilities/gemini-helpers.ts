@@ -60,8 +60,10 @@ const LIMITS_1M = {
  *
  * Note: on the hosted Gemini API endpoint, advertised thinking levels come
  * from the bridge's Interactions profiles (the single source of truth
- * there); this table's levels serve Vertex, provider-agnostic inference,
- * and the config-migration seam.
+ * there), and Vertex discovery takes them from the generateContent profile
+ * (`getGeminiGenerateContentProfile`). This table's levels serve explicit
+ * `inferModelCapabilities` callers (including `google-vertex`) and the
+ * config-migration seam.
  */
 const VARIANT_ENTRIES: ReadonlyMap<string, GeminiCapabilities> = new Map([
 	// --- Pro ---

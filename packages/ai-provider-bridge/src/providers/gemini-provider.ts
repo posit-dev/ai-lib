@@ -66,8 +66,7 @@ function buildGeminiModel(
 		// thinking levels on this endpoint: its keys are exactly the efforts
 		// the client can map to wire values. Future versions inherit their
 		// variant's newest profile; other unprofiled (fail-open) models
-		// advertise no levels. (ai-config's table levels serve Vertex and
-		// other inference consumers, not this path.)
+		// advertise no levels.
 		thinkingEffortLevels: profile ? Object.keys(profile.effortToWireLevel) : undefined,
 		// Server-side Google Search grounding is sent only to Google's hosted
 		// Interactions endpoint (not custom Gemini endpoints) and only for

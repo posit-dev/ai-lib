@@ -15,6 +15,7 @@ import { createVertexAnthropic } from "@ai-sdk/google-vertex/anthropic";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import type * as ai from "ai";
 import { streamText } from "ai";
+import { getGeminiGenerateContentProfile } from "ai-config";
 
 import { safeSdkCustomHeaders } from "../custom-headers";
 import {
@@ -30,6 +31,7 @@ import {
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
+import { buildGenerateContentOptions } from "./GeminiGenerateContentClient";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
@@ -51,6 +53,21 @@ export function getEffectiveLocation(modelId: string, configuredLocation: string
 	if (isVertexAnthropicModel(modelId)) return "global";
 	if (/-preview(-\d+)?$/.test(modelId)) return "global";
 	return configuredLocation.trim().toLowerCase();
+}
+
+/**
+ * Thinking options for a Gemini request on Vertex, from the same
+ * generateContent profile the model listing advertises levels from. A model
+ * with no profile, or a turn with no effort (compaction, models declared
+ * without levels), sends nothing and keeps the model's default thinking.
+ * `vertex` is the SDK's documented options key for this provider.
+ */
+function geminiThinkingOptions(params: ModelClientChatParams) {
+	const profile = getGeminiGenerateContentProfile(params.model);
+	if (!profile || params.thinkingEffort === undefined) return undefined;
+	return {
+		vertex: buildGenerateContentOptions({ thinkingEffort: params.thinkingEffort, profile }).google,
+	};
 }
 
 export interface GoogleVertexClientConfig {
@@ -114,16 +131,13 @@ export class GoogleVertexClient implements ModelClient {
 		// For Anthropic models on Vertex, pass thinking config via providerOptions.
 		// The createVertexAnthropic provider uses AnthropicMessagesLanguageModel internally,
 		// so it accepts the same `anthropic` provider options as the direct Anthropic provider.
-		// Note: Gemini thinking on Vertex requires `providerOptions.vertex` (not `google`),
-		// but the Vertex provider does not yet expose thinkingEffortLevels for Gemini models,
-		// so that path is not wired up here.
 		const { providerOptions, headers: requestHeaders } = isAnthropic
 			? anthropicRequestOptions({
 					effort: params.thinkingEffort,
 					blockBinding: params.thinkingBlockBinding,
 					clientOptions: {},
 				})
-			: { providerOptions: undefined, headers: undefined };
+			: { providerOptions: geminiThinkingOptions(params), headers: undefined };
 
 		// The Anthropic Messages wire validates tool_use.id against
 		// `^[a-zA-Z0-9_-]+$`; sanitize outbound IDs on that route only.
