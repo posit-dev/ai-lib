@@ -422,7 +422,7 @@ describe("registerGoogleVertexProvider", () => {
 				const url = String(input);
 				const publisherModels = url.includes("/google/")
 					? [
-							{ name: "publishers/google/models/gemini-4-neon" },
+							{ name: "publishers/google/models/gemini-2.5-flash-001" },
 							{ name: "publishers/google/models/gemini-2.0-flash" },
 						]
 					: [];
@@ -440,9 +440,11 @@ describe("registerGoogleVertexProvider", () => {
 		});
 
 		const byId = new Map(models.map((m) => [m.id, m.thinkingEffortLevels]));
-		const profile = getGeminiGenerateContentProfile("gemini-4-neon");
+		// 2.5 Flash's profile offers "off" and the broad Gemini table doesn't,
+		// so this also fails if discovery reads the wrong source.
+		const profile = getGeminiGenerateContentProfile("gemini-2.5-flash-001");
 		expect(profile).toBeDefined();
-		expect(byId.get("gemini-4-neon")).toEqual(profile?.thinkingEffortLevels);
+		expect(byId.get("gemini-2.5-flash-001")).toEqual(profile?.thinkingEffortLevels);
 		expect(byId.has("gemini-2.0-flash")).toBe(true);
 		expect(byId.get("gemini-2.0-flash")).toBeUndefined();
 	});
