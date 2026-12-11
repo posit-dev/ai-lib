@@ -235,6 +235,43 @@ describe("registerGoogleVertexProvider", () => {
 		);
 	});
 
+	it("blames an existing GOOGLE_APPLICATION_CREDENTIALS file Google rejects, not expired gcloud credentials", async () => {
+		// gcloud writes its own file, which this one overrides, so signing in
+		// again with gcloud could not fix it.
+		const dir = mkdtempSync(join(tmpdir(), "vertex-key-"));
+		try {
+			const keyFile = join(dir, "service-account.json");
+			writeFileSync(keyFile, "{}");
+			authMocks.getAccessToken.mockRejectedValueOnce(new Error("invalid_grant"));
+			const onProviderStatusChange = vi.fn().mockResolvedValue(undefined);
+			const registry = new ProviderRegistry(mockLogger);
+			registerGoogleVertexProvider(
+				registry,
+				mockLogger,
+				{ onProviderStatusChange },
+				{ GOOGLE_APPLICATION_CREDENTIALS: keyFile },
+			);
+
+			await registry.getModelsForProvider("google-vertex", {
+				type: "google-cloud",
+				project: "my-project",
+				location: "us-central1",
+			});
+
+			expect(onProviderStatusChange).toHaveBeenCalledWith(
+				expect.objectContaining({
+					status: "auth_error",
+					error: expect.objectContaining({
+						code: "adc_key_file_rejected",
+						message: `Google Cloud rejected the credentials in GOOGLE_APPLICATION_CREDENTIALS (${keyFile}). Fix the file, or unset GOOGLE_APPLICATION_CREDENTIALS to use gcloud's credentials, then click Reload model list.`,
+					}),
+				}),
+			);
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+
 	it("reports a dropped inline token exchange as a network error, not rejected credentials", async () => {
 		authMocks.getAccessToken.mockRejectedValueOnce(
 			Object.assign(new Error("socket hang up"), { code: "ECONNRESET" }),
