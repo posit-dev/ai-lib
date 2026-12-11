@@ -10,9 +10,8 @@ import type { ResolvedProviderId } from "ai-config";
 import {
 	BEDROCK_FALLBACK_CONTEXT_LENGTH,
 	completeCapabilities,
-	getAnthropicModelCapabilities,
-	getBedrockConverseMediaSupport,
 	getBedrockMantleModelCapabilities,
+	getBedrockRuntimeModelCapabilities,
 	supportsBedrockConverseTools,
 } from "ai-config";
 
@@ -447,16 +446,6 @@ function createBedrockModelFetcher(
 						// Extract vendor from model ID (e.g., "anthropic.claude-..." → "anthropic")
 						const vendor = modelId.split(".")[0] || "aws";
 
-						// Determine capabilities based on model metadata
-						const supportsTools = supportsBedrockConverseTools(
-							vendor,
-							model.responseStreamingSupported,
-						);
-						const media = getBedrockConverseMediaSupport(vendor);
-
-						// Infer capabilities for Anthropic models
-						const capabilities = getAnthropicModelCapabilities(modelId);
-
 						return [
 							{
 								id: inferenceProfileId,
@@ -466,11 +455,14 @@ function createBedrockModelFetcher(
 								family: undefined,
 								maxInputTokens: undefined,
 								maxOutputTokens: undefined,
-								supportsTools,
-								...media,
 								maxContextLength: BEDROCK_FALLBACK_CONTEXT_LENGTH,
-								// Spread Anthropic capabilities (token limits, family, thinking effort)
-								...capabilities,
+								// Token limits, family, thinking effort, and image support
+								...getBedrockRuntimeModelCapabilities(modelId),
+								// Tool use also depends on streaming, which only the listing knows
+								supportsTools: supportsBedrockConverseTools(
+									vendor,
+									model.responseStreamingSupported,
+								),
 								supportsWebSearch: false,
 							},
 						];

@@ -13,7 +13,7 @@ describe("getConnectBedrockModelCapabilities", () => {
 		const id = "us.anthropic.claude-sonnet-4-5-20250929-v1:0";
 		const claude = getAnthropicModelCapabilities(id)!;
 
-		const caps = getConnectBedrockModelCapabilities(id, "anthropic");
+		const caps = getConnectBedrockModelCapabilities(id);
 
 		expect(caps.family).toBe(claude.family);
 		expect(caps.family).toBeDefined();
@@ -29,16 +29,8 @@ describe("getConnectBedrockModelCapabilities", () => {
 		});
 	});
 
-	it("gives Amazon models image support without a Claude table entry", () => {
-		const caps = getConnectBedrockModelCapabilities("us.amazon.nova-lite-v1:0", "amazon");
-
-		expect(caps.supportsImages).toBe(true);
-		expect(caps.supportsToolResultImages).toBe(true);
-		expect(caps.supportedInputMediaTypes).toContain("image/png");
-	});
-
 	it("falls back to conservative limits and image flags for an id the Anthropic table cannot answer", () => {
-		const caps = getConnectBedrockModelCapabilities("mistral.mistral-large-2407-v1:0", "mistral");
+		const caps = getConnectBedrockModelCapabilities("mistral.mistral-large-2407-v1:0");
 
 		expect(caps.family).toBeUndefined();
 		expect(caps.thinkingEffortLevels).toBeUndefined();

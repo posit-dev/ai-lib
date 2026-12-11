@@ -183,10 +183,16 @@ export class BedrockClient implements ModelClient {
 				: isThinkingEnabled(params.thinkingEffort)
 					? params.thinkingEffort
 					: undefined;
+		// Converse accepts tool-result images only from some models (Nova,
+		// Claude), so it transforms them only when the host says the model
+		// can't take them; an absent flag keeps them native.
+		const isConverse = !isAnthropic && !isMantleChat && !isMantleResponses;
 		let messagesToSend = params.messages;
 		if (
 			hasImagesInToolResults(params.messages) &&
-			(isMantleChat || (isMantleResponses && !params.supportsToolResultImages))
+			(isMantleChat ||
+				(isMantleResponses && !params.supportsToolResultImages) ||
+				(isConverse && params.supportsToolResultImages === false))
 		) {
 			messagesToSend = transformToolResultImagesForCompletions(
 				params.messages,
