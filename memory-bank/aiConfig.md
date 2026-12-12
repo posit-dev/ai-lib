@@ -677,9 +677,10 @@ Luna, and GPT-6.1 Terra (the models whose OpenAI pages document `none`) keep
 it, for the bare ID and dated snapshots (`GPT6_NONE_EFFORT_MODEL`). Every other
 GPT-6 ID, including suffixed (`gpt-6-solar`, `gpt-6-sol-preview`) and unknown
 future ones, drops `off`. When `off` is offered, direct OpenAI omits the effort
-and Mantle Responses sends `none`. A wrong guess toward no `off` never sends a
-rejected request: the host resolves a stored `off` to the lowest level (`low`),
-which still spends some reasoning tokens.
+and Mantle Responses sends `none`. A wrong guess toward no `off` costs little:
+with built-in metadata, the host maps a stored `off` to the lowest level (`low`)
+rather than sending the unsupported `none`, so the model still spends some
+reasoning tokens.
 
 Display names live in the bridge, not here: `getOpenAIModelName` derives names
 for GPT-6+ IDs missing from the curated `OPENAI_MODEL_NAMES`
