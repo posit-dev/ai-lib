@@ -25,6 +25,9 @@ const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/;
 // GPT-6 IDs without a card get the smallest window and output ceiling on any
 // card above. Without an output ceiling, the host would fall back to its
 // generic 16,384 tokens, which reasoning alone can exhaust at high effort.
+// The output ceiling is deliberately a fact, not just a request default: context
+// policy reserves it from the window, so routes without a pricing boundary
+// (Connect) get an input limit and auto-compaction instead of none.
 const GPT6_UNPUBLISHED_LIMITS = { maxContextLength: 1_000_000, maxOutputTokens: 128_000 };
 const GPT6_PUBLISHED_LIMITS = new Map<
 	string,
