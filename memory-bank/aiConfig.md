@@ -664,21 +664,26 @@ limit or drops a thinking level fails requests until a row is added.
 **Shared GPT-6 traits** live in the private `gpt6-model-profile.ts`
 (`getGpt6ModelProfile`, not exported from the package). It takes a canonical,
 unprefixed ID and owns the traits that hold on every endpoint: family, tools,
-image/PDF input, tool-result images, and reasoning levels. `off` is the
-exception: only GPT-6 Sol, GPT-6 Luna, and GPT-6.1 Terra (the models whose
-OpenAI pages document `none`) keep it, for the bare ID and dated snapshots
-(`GPT6_NONE_EFFORT_MODEL`). Every other GPT-6 ID, including suffixed
-(`gpt-6-solar`, `gpt-6-sol-preview`) and unknown future ones, drops `off`; a
-wrong guess in that direction is harmless because a stored `off` falls back to
-the lowest level. Display names for GPT-6+ IDs missing from the bridge's curated
-`OPENAI_MODEL_NAMES` are derived (`gpt-6.3-sol` → "GPT-6.3 Sol") by
-`getOpenAIModelName`. `openai-helpers.ts` and `bedrock-mantle-helpers.ts` both consume it
-(Bedrock strips `openai.` first) and layer their own endpoint policy on top:
-token limits, protocol, web search. The profile must never carry limits,
-routes, or eligibility — a published OpenAI capacity is not an assumed
-Bedrock capacity. A provider overrides a shared trait only for an evidenced
-endpoint difference. GPT-5 and gpt-oss rules stay per-provider because their
-reasoning lists and routing already differ.
+image/PDF input, tool-result images, and reasoning levels. `openai-helpers.ts`
+and `bedrock-mantle-helpers.ts` both consume it (Bedrock strips `openai.` first)
+and layer their own endpoint policy on top: token limits, protocol, web search.
+The profile must never carry limits, routes, or eligibility — a published
+OpenAI capacity is not an assumed Bedrock capacity. A provider overrides a
+shared trait only for an evidenced endpoint difference. GPT-5 and gpt-oss rules
+stay per-provider because their reasoning lists and routing already differ.
+
+`off` is the exception among GPT-6 reasoning levels: only GPT-6 Sol, GPT-6
+Luna, and GPT-6.1 Terra (the models whose OpenAI pages document `none`) keep
+it, for the bare ID and dated snapshots (`GPT6_NONE_EFFORT_MODEL`). Every other
+GPT-6 ID, including suffixed (`gpt-6-solar`, `gpt-6-sol-preview`) and unknown
+future ones, drops `off`. When `off` is offered, direct OpenAI omits the effort
+and Mantle Responses sends `none`. A wrong guess toward no `off` never sends a
+rejected request: the host resolves a stored `off` to the lowest level (`low`),
+which still spends some reasoning tokens.
+
+Display names live in the bridge, not here: `getOpenAIModelName` derives names
+for GPT-6+ IDs missing from the curated `OPENAI_MODEL_NAMES`
+(`gpt-6.3-sol` → "GPT-6.3 Sol").
 
 **`inferModelCapabilities(providerId, modelId)`** (`src/model-capabilities/infer.ts`)
 first preserves the partial provider-family result as `facts`, then merges a

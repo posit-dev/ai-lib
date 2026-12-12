@@ -21,14 +21,15 @@ export type Gpt6ModelProfile = Required<
 	>
 >;
 
-const GPT6_EFFORT_LEVELS = ["off", "low", "medium", "high", "xhigh", "max"];
 const GPT6_NO_OFF_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+const GPT6_EFFORT_LEVELS = ["off", ...GPT6_NO_OFF_EFFORT_LEVELS];
 // The product's "off" maps onto OpenAI's "none" effort (the OpenAI client
 // omits reasoning_effort; Bedrock Mantle sends the wire value "none").
 // Most GPT-6 models don't offer "none", so "off" is the exception: only models
 // whose OpenAI page documents it are listed here. Every other GPT-6 ID,
 // including unknown future ones, gets no "off". A wrong guess in that direction
-// is harmless, since a stored "off" falls back to the lowest level.
+// never sends a rejected request: the host resolves a stored "off" to the
+// lowest level ("low"), which still spends some reasoning tokens.
 // Sources:
 // https://developers.openai.com/api/docs/models/gpt-6-sol
 // https://developers.openai.com/api/docs/models/gpt-6-luna

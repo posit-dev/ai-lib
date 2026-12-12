@@ -128,7 +128,7 @@ describe("Bedrock Mantle capability rules", () => {
 		]);
 	});
 
-	it("applies Astra's reasoning rule without its dated-ID capacity rule to other suffixes", () => {
+	it("gives a suffixed Astra ID the family's no-off default without Astra's published limits", () => {
 		const capabilities = getBedrockMantleModelCapabilities("openai.gpt-6-astra-preview");
 		expect(capabilities?.thinkingEffortLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
 		expect(capabilities?.maxContextLength).toBe(1_000_000);

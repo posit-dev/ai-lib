@@ -103,7 +103,7 @@ function formatSnapshotDate(year: string, month: string, day: string): string {
 
 const DATED_SNAPSHOT = /-(\d{4})-(\d{2})-(\d{2})$/;
 // GPT-<major>[.<minor>] followed by one or more `-word` parts, e.g. gpt-6.3-sol.
-const DERIVABLE_ID = /^gpt-(\d+)(?:\.(\d+))?((?:-[a-z0-9]+)+)$/;
+const DERIVABLE_ID = /^gpt-(\d+)(?:\.(\d+))?-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 const FIRST_DERIVED_MAJOR = 6;
 
 function deriveGptName(modelId: string): string | undefined {
@@ -113,7 +113,6 @@ function deriveGptName(modelId: string): string | undefined {
 	const version = minor === undefined ? major : `${major}.${minor}`;
 	const title = words
 		.split("-")
-		.filter((word) => word !== "")
 		.map((word) => word[0].toUpperCase() + word.slice(1))
 		.join(" ");
 	return `GPT-${version} ${title}`;
