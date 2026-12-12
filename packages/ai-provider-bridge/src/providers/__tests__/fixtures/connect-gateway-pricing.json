@@ -1,0 +1,49 @@
+{
+  "providers": [
+    {
+      "provider": "anthropic",
+      "models": [
+        {
+          "model": "claude-haiku-4-5-20251001",
+          "input_usd_per_million_tokens": 1,
+          "cache_creation_usd_per_million_tokens": 1.25,
+          "cache_read_usd_per_million_tokens": 0.1,
+          "output_usd_per_million_tokens": 5
+        },
+        {
+          "model": "claude-sonnet-4-5-20250929",
+          "input_usd_per_million_tokens": 3,
+          "cache_creation_usd_per_million_tokens": 3.75,
+          "cache_read_usd_per_million_tokens": 0.3,
+          "output_usd_per_million_tokens": 15
+        }
+      ]
+    },
+    {
+      "provider": "aws.bedrock",
+      "models": [
+        {
+          "model": "anthropic.claude-sonnet-4-5-20250929-v1:0",
+          "input_usd_per_million_tokens": 3,
+          "cache_creation_usd_per_million_tokens": 3.75,
+          "cache_read_usd_per_million_tokens": 0.3,
+          "output_usd_per_million_tokens": 15
+        },
+        {
+          "model": "eu.anthropic.claude-sonnet-4-5-20250929-v1:0",
+          "input_usd_per_million_tokens": 3.3,
+          "cache_creation_usd_per_million_tokens": 4.125,
+          "cache_read_usd_per_million_tokens": 0.33,
+          "output_usd_per_million_tokens": 16.5
+        },
+        {
+          "model": "us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+          "input_usd_per_million_tokens": 3.3,
+          "cache_creation_usd_per_million_tokens": 4.125,
+          "cache_read_usd_per_million_tokens": 0.33,
+          "output_usd_per_million_tokens": 16.5
+        }
+      ]
+    }
+  ]
+}

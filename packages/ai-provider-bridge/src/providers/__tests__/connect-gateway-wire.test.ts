@@ -2,6 +2,9 @@
  *  Copyright (C) 2026 Posit Software, PBC. All rights reserved.
  *--------------------------------------------------------------------------------------------*/
 
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -358,5 +361,51 @@ describe("Connect Bedrock gateway model listing", () => {
 		} finally {
 			client.destroy();
 		}
+	});
+});
+
+describe("Connect gateway price requests", () => {
+	it("reads the default prices and the admin overrides with the discovery credential", async () => {
+		const guid = "dddd4444-4444-4444-4444-444444444444";
+		const pricing = readFileSync(
+			fileURLToPath(new URL("./fixtures/connect-gateway-pricing.json", import.meta.url)),
+			"utf8",
+		);
+		const capture = createRawFetchCapture(async (input) => {
+			const url = String(input);
+			if (url === "https://connect.example.com/__api__/v1/oauth/integrations") {
+				return new Response(JSON.stringify([{ guid, template: "anthropic", name: "Anthropic" }]));
+			}
+			if (url === "https://connect.example.com/__api__/v1/system/gateway/pricing") {
+				return new Response(pricing);
+			}
+			if (url === "https://connect.example.com/__api__/v1/system/gateway/models") {
+				return new Response(JSON.stringify({ overrides: [] }));
+			}
+			return new Response(JSON.stringify({ data: [{ id: "claude-sonnet-4-5-20250929" }] }));
+		});
+		vi.stubGlobal("fetch", capture.mock);
+		const registry = new ProviderRegistry(logger);
+		registerConnectProvider(registry, logger);
+
+		await registry.getModelsForProvider("posit-connect", {
+			type: "apikey",
+			apiKey: "federated-token",
+			baseUrl: "https://connect.example.com/",
+			customHeaders: { "X-Team": "analytics", "Gateway-Metadata": "team=research" },
+		});
+
+		const priceCalls = capture.calls.filter(([url]) => String(url).includes("/system/gateway/"));
+		const expectedInit = {
+			headers: { Authorization: "Key federated-token", "X-Team": "analytics" },
+			signal: expect.any(AbortSignal),
+		};
+		expect(priceCalls).toHaveLength(2);
+		expect(priceCalls).toEqual(
+			expect.arrayContaining([
+				["https://connect.example.com/__api__/v1/system/gateway/pricing", expectedInit],
+				["https://connect.example.com/__api__/v1/system/gateway/models", expectedInit],
+			]),
+		);
 	});
 });

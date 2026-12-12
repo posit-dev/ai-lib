@@ -59,6 +59,7 @@ import type {
 	Logger,
 	LMStreamPart,
 	ModelInfo,
+	ReportedTokenRates,
 } from "../types";
 import { normalizeProtocol } from "../types";
 import { listMantleModels } from "./bedrock-mantle-models";
@@ -434,6 +435,240 @@ export async function fetchConnectIntegrations(
 	return shapeConnectIntegrations(body, baseUrl, templates);
 }
 
+// ---------------------------------------------------------------------------
+// Gateway prices
+// ---------------------------------------------------------------------------
+
+const GATEWAY_PRICING_PATH = "/__api__/v1/system/gateway/pricing";
+const GATEWAY_OVERRIDES_PATH = "/__api__/v1/system/gateway/models";
+/**
+ * How long discovery waits for the gateway's prices: well inside the 15 s
+ * discovery deadline, so a slow pricing endpoint delays the model list by at
+ * most this long and never loses it.
+ */
+const GATEWAY_RATES_TIMEOUT_MS = 5_000;
+
+/** Effective gateway rates, keyed by Connect's provider string, then upstream model ID. */
+export type ConnectGatewayRates = ReadonlyMap<string, ReadonlyMap<string, ReportedTokenRates>>;
+
+/** A price row's rates as Connect states them; every one is optional on the wire. */
+interface GatewayRateFields {
+	input?: number;
+	output?: number;
+	cacheWrite?: number;
+	cacheRead?: number;
+}
+
+interface GatewayRateRow {
+	provider: string;
+	model: string;
+	rates: GatewayRateFields;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function rateField(value: unknown): number | undefined {
+	return typeof value === "number" ? value : undefined;
+}
+
+/** A row's `provider`, `model`, and rates, or `undefined` when a key is missing. */
+function gatewayRateRow(entry: unknown, provider: unknown): GatewayRateRow | undefined {
+	if (!isRecord(entry)) return undefined;
+	if (typeof provider !== "string" || typeof entry.model !== "string") return undefined;
+	return {
+		provider,
+		model: entry.model,
+		rates: {
+			input: rateField(entry.input_usd_per_million_tokens),
+			output: rateField(entry.output_usd_per_million_tokens),
+			cacheWrite: rateField(entry.cache_creation_usd_per_million_tokens),
+			cacheRead: rateField(entry.cache_read_usd_per_million_tokens),
+		},
+	};
+}
+
+/** Rows of `GET /v1/system/gateway/pricing`: `{ providers: [{ provider, models: [...] }] }`. */
+function defaultRateRows(body: unknown): GatewayRateRow[] {
+	if (!isRecord(body) || !Array.isArray(body.providers)) {
+		throw new Error("Connect gateway pricing response had no providers array");
+	}
+	return body.providers.flatMap((group: unknown) => {
+		if (!isRecord(group) || !Array.isArray(group.models)) return [];
+		return group.models.flatMap((entry: unknown) => gatewayRateRow(entry, group.provider) ?? []);
+	});
+}
+
+/** Rows of `GET /v1/system/gateway/models`: `{ overrides: [{ provider, model, ... }] }`. */
+function overrideRateRows(body: unknown): GatewayRateRow[] {
+	if (!isRecord(body) || !Array.isArray(body.overrides)) {
+		throw new Error("Connect gateway model overrides response had no overrides array");
+	}
+	return body.overrides.flatMap((entry: unknown) =>
+		isRecord(entry) ? (gatewayRateRow(entry, entry.provider) ?? []) : [],
+	);
+}
+
+function isRate(value: number | undefined): value is number {
+	return value !== undefined && Number.isFinite(value) && value >= 0;
+}
+
+function completeRates({
+	input,
+	output,
+	cacheWrite,
+	cacheRead,
+}: GatewayRateFields): ReportedTokenRates | undefined {
+	if (!isRate(input) || !isRate(output) || !isRate(cacheWrite) || !isRate(cacheRead)) {
+		return undefined;
+	}
+	return {
+		inputPerMillion: input,
+		outputPerMillion: output,
+		cacheWritePerMillion: cacheWrite,
+		cacheReadPerMillion: cacheRead,
+	};
+}
+
+/**
+ * Apply admin overrides onto the defaults field by field: an override's
+ * stated rates replace the default's, its absent ones keep it, and an
+ * override may name a model with no default. A merged row missing a rate
+ * yields no rates for that model.
+ */
+function mergeGatewayRates(
+	defaults: readonly GatewayRateRow[],
+	overrides: readonly GatewayRateRow[],
+): ConnectGatewayRates {
+	const merged = new Map<string, Map<string, GatewayRateFields>>();
+	const modelsOf = (provider: string) => {
+		let models = merged.get(provider);
+		if (!models) {
+			models = new Map();
+			merged.set(provider, models);
+		}
+		return models;
+	};
+	for (const row of defaults) modelsOf(row.provider).set(row.model, row.rates);
+	for (const row of overrides) {
+		const models = modelsOf(row.provider);
+		const base = models.get(row.model) ?? {};
+		models.set(row.model, {
+			input: row.rates.input ?? base.input,
+			output: row.rates.output ?? base.output,
+			cacheWrite: row.rates.cacheWrite ?? base.cacheWrite,
+			cacheRead: row.rates.cacheRead ?? base.cacheRead,
+		});
+	}
+	const rates = new Map<string, Map<string, ReportedTokenRates>>();
+	for (const [provider, models] of merged) {
+		const complete = new Map<string, ReportedTokenRates>();
+		for (const [model, fields] of models) {
+			const effective = completeRates(fields);
+			if (effective) complete.set(model, effective);
+		}
+		rates.set(provider, complete);
+	}
+	return rates;
+}
+
+/**
+ * Fetch the AI Gateway's default prices and the admin's per-model overrides
+ * with the discovery credential, and merge them into each model's effective
+ * rates. Throws on HTTP failure (404 when the gateway is off, 403 for a role
+ * without `gateway:read-pricing`), a malformed body, or after
+ * {@link GATEWAY_RATES_TIMEOUT_MS}; `signal` cancels it too.
+ */
+export async function fetchConnectGatewayRates(
+	connectUrl: string,
+	credentials: ApiKeyCredentials,
+	signal: AbortSignal,
+): Promise<ConnectGatewayRates> {
+	const baseUrl = connectUrl.replace(/\/+$/, "");
+	const headers = additiveHeaderRecord(
+		{ Authorization: `Key ${credentials.apiKey}` },
+		connectCustomHeaders(credentials.customHeaders),
+	);
+	const controller = new AbortController();
+	const timer = setTimeout(
+		() =>
+			controller.abort(
+				new Error(`Connect gateway prices timed out after ${GATEWAY_RATES_TIMEOUT_MS}ms`),
+			),
+		GATEWAY_RATES_TIMEOUT_MS,
+	);
+	timer.unref?.();
+	const forwardAbort = () => controller.abort(signal.reason);
+	if (signal.aborted) forwardAbort();
+	else signal.addEventListener("abort", forwardAbort, { once: true });
+	const readJson = async (path: string): Promise<unknown> => {
+		const response = await fetch(`${baseUrl}${path}`, { headers, signal: controller.signal });
+		if (!response.ok) {
+			throw new Error(`Connect ${path} returned ${response.status}: ${response.statusText}`);
+		}
+		return response.json();
+	};
+	try {
+		const [pricing, overrides] = await Promise.all([
+			readJson(GATEWAY_PRICING_PATH),
+			readJson(GATEWAY_OVERRIDES_PATH),
+		]);
+		return mergeGatewayRates(defaultRateRows(pricing), overrideRateRows(overrides));
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener("abort", forwardAbort);
+		// When one read fails, the other must not outlive the call.
+		controller.abort();
+	}
+}
+
+/** Whether Connect's prices for one model may be reported; see {@link GATEWAY_RATE_PARITY}. */
+export type GatewayRateParity = (provider: string, wireModel: string) => boolean;
+
+/**
+ * Models (by Connect provider string and wire model ID pattern) whose usage
+ * PA reports in the same buckets Connect bills, so Connect's rates price it
+ * correctly. Empty until live parity checks, comparing PA's usage buckets
+ * with Connect's billed usage per model, record passing models or groups
+ * with identical usage reporting.
+ */
+const GATEWAY_RATE_PARITY: readonly { provider: string; model: RegExp }[] = [];
+
+const hasGatewayRateParity: GatewayRateParity = (provider, wireModel) =>
+	GATEWAY_RATE_PARITY.some((entry) => entry.provider === provider && entry.model.test(wireModel));
+
+/**
+ * Connect's pricing provider string for a discovery stamp's route. The
+ * `aws.bedrock_mantle` string is unconfirmed: the pricing catalog seen so far
+ * lists only `anthropic` and `aws.bedrock`.
+ */
+function gatewayPricingProvider({ template, route }: ParsedGatewayBaseUrl): string {
+	if (template === "anthropic") return "anthropic";
+	return route === "mantle" ? "aws.bedrock_mantle" : "aws.bedrock";
+}
+
+/**
+ * Stamp each discovered model that passes `hasParity` with its effective
+ * gateway rates, as Connect states them. The model's stamped gateway route
+ * names Connect's provider and its namespaced ID names the wire model.
+ */
+export function stampConnectGatewayRates(
+	models: readonly ModelInfo[],
+	rates: ConnectGatewayRates,
+	hasParity: GatewayRateParity,
+): ModelInfo[] {
+	return models.map((model) => {
+		const route = model.baseUrl === undefined ? undefined : parseGatewayBaseUrl(model.baseUrl);
+		if (!route) return model;
+		const provider = gatewayPricingProvider(route);
+		const { wireModel } = splitConnectModelId(model.id);
+		const reportedTokenRates = rates.get(provider)?.get(wireModel);
+		if (!reportedTokenRates || !hasParity(provider, wireModel)) return model;
+		return { ...model, reportedTokenRates };
+	});
+}
+
 /**
  * Display-name suffix tying a model to its integration — one flat list serves
  * every integration, and two integrations can offer the same model. The
@@ -715,6 +950,17 @@ function createConnectModelFetcher(
 			const connectUrl = credentials.baseUrl!.replace(/\/+$/, "");
 			const credentialKey = await connectCredentialKey(connectUrl, credentials);
 			const templates = resolveTemplates(callbacks?.templates?.(), logger);
+			// Prices load alongside discovery and never cost the model list: any
+			// failure, including their own timeout, leaves models unpriced.
+			const gatewayRates = fetchConnectGatewayRates(connectUrl, credentials, signal).catch(
+				(error: unknown) => {
+					if (!signal.aborted) {
+						const message = error instanceof Error ? error.message : String(error);
+						logger.debug(`[posit-connect] Gateway prices unavailable: ${message}`);
+					}
+					return undefined;
+				},
+			);
 			let integrations: ConnectIntegration[];
 			try {
 				integrations = await fetchConnectIntegrations(connectUrl, credentials, templates, signal);
@@ -772,11 +1018,12 @@ function createConnectModelFetcher(
 				}),
 			);
 			const models = modelLists.flat();
+			const rates = models.length > 0 ? await gatewayRates : undefined;
 			if (signal.aborted) {
 				throw signal.reason ?? new Error("Connect model discovery was aborted");
 			}
 			cache.replace(credentialKey, integrations, cacheGeneration);
-			return models;
+			return rates ? stampConnectGatewayRates(models, rates, hasGatewayRateParity) : models;
 		},
 		fallbackModels: [],
 		logger,

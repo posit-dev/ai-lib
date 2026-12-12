@@ -25,6 +25,7 @@ export type {
 	Protocol,
 	ProviderId,
 	ProviderCredentials,
+	ReportedTokenRates,
 	ResolvedProviderId,
 } from "./types";
 

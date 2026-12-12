@@ -226,6 +226,22 @@ export interface ModelInfo {
 	/** Whether the model requires vLLM-style `chat_template_kwargs` to enable thinking. */
 	requiresChatTemplateKwargs?: boolean;
 	maxContextLength: number;
+	/**
+	 * Prices the serving provider reported for this model during discovery, as
+	 * facts like `capabilityFacts` (Posit Connect's AI Gateway prices). Absent
+	 * when the provider reported none or they are not known to match its usage
+	 * accounting. Consumers own how cost is computed from them.
+	 */
+	reportedTokenRates?: ReportedTokenRates;
+}
+
+/** USD per million tokens, as a serving provider reports them for one model. */
+export interface ReportedTokenRates {
+	readonly inputPerMillion: number;
+	readonly outputPerMillion: number;
+	/** One rate for every cache write, whatever its TTL. */
+	readonly cacheWritePerMillion: number;
+	readonly cacheReadPerMillion: number;
 }
 
 // ============================================================================
