@@ -111,19 +111,22 @@ describe("Bedrock Mantle capability rules", () => {
 		},
 	);
 
-	it.each(["openai.gpt-6-sol", "openai.gpt-6-luna", "openai.gpt-6.2"])(
-		"keeps the off level for %s",
-		(id) => {
-			expect(getBedrockMantleModelCapabilities(id)?.thinkingEffortLevels).toEqual([
-				"off",
-				"low",
-				"medium",
-				"high",
-				"xhigh",
-				"max",
-			]);
-		},
-	);
+	it.each([
+		"openai.gpt-6-sol",
+		"openai.gpt-6-sol-2026-09-22",
+		"openai.gpt-6-luna",
+		"openai.gpt-6.1-terra",
+		"openai.gpt-6.1-terra-2026-10-27",
+	])("keeps the off level for %s, which documents none", (id) => {
+		expect(getBedrockMantleModelCapabilities(id)?.thinkingEffortLevels).toEqual([
+			"off",
+			"low",
+			"medium",
+			"high",
+			"xhigh",
+			"max",
+		]);
+	});
 
 	it("applies Astra's reasoning rule without its dated-ID capacity rule to other suffixes", () => {
 		const capabilities = getBedrockMantleModelCapabilities("openai.gpt-6-astra-preview");
@@ -138,10 +141,13 @@ describe("Bedrock Mantle capability rules", () => {
 		expect(capabilities?.maxOutputTokens).toBeUndefined();
 	});
 
-	it("matches the no-off models only at a model-name boundary", () => {
-		for (const id of ["openai.gpt-6-astral", "openai.gpt-6.1-solar"]) {
-			expect(getBedrockMantleModelCapabilities(id)?.thinkingEffortLevels).toContain("off");
-		}
+	it.each([
+		"openai.gpt-6-solar",
+		"openai.gpt-6-sol-preview",
+		"openai.gpt-6.1-terra-preview",
+		"openai.gpt-6.9-unknown",
+	])("drops the off level for %s, which is not a documented none model", (id) => {
+		expect(getBedrockMantleModelCapabilities(id)?.thinkingEffortLevels).not.toContain("off");
 	});
 
 	it.each([

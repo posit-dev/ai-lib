@@ -664,10 +664,15 @@ limit or drops a thinking level fails requests until a row is added.
 **Shared GPT-6 traits** live in the private `gpt6-model-profile.ts`
 (`getGpt6ModelProfile`, not exported from the package). It takes a canonical,
 unprefixed ID and owns the traits that hold on every endpoint: family, tools,
-image/PDF input, tool-result images, and reasoning levels — including which
-models lack `off` (GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Sol, and GPT-6.2 Astra,
-matched at a model-name boundary for any accepted suffix; original Sol/Luna,
-6.1 Terra, and unknown future GPT-6 IDs keep `off`). `openai-helpers.ts` and `bedrock-mantle-helpers.ts` both consume it
+image/PDF input, tool-result images, and reasoning levels. `off` is the
+exception: only GPT-6 Sol, GPT-6 Luna, and GPT-6.1 Terra (the models whose
+OpenAI pages document `none`) keep it, for the bare ID and dated snapshots
+(`GPT6_NONE_EFFORT_MODEL`). Every other GPT-6 ID, including suffixed
+(`gpt-6-solar`, `gpt-6-sol-preview`) and unknown future ones, drops `off`; a
+wrong guess in that direction is harmless because a stored `off` falls back to
+the lowest level. Display names for GPT-6+ IDs missing from the bridge's curated
+`OPENAI_MODEL_NAMES` are derived (`gpt-6.3-sol` → "GPT-6.3 Sol") by
+`getOpenAIModelName`. `openai-helpers.ts` and `bedrock-mantle-helpers.ts` both consume it
 (Bedrock strips `openai.` first) and layer their own endpoint policy on top:
 token limits, protocol, web search. The profile must never carry limits,
 routes, or eligibility — a published OpenAI capacity is not an assumed
@@ -709,8 +714,9 @@ Per-provider cases:
   GPT-5.x IDs default to the 1M family window. GPT-6 uses Responses with the
   shared GPT-6 profile; only bare and dated IDs with a published AWS card
   carry its limits (Astra, 6.1 Terra, 6.2 Sol, and 6.2 Astra: 1.05M/128K; 6.1 Sol: 1M/131,072),
-  and other GPT-6 IDs get a 1M window with unknown output — so a suffixed
-  Astra ID can inherit Astra's no-`off` rule without its limits.
+  and other GPT-6 IDs (including a new release whose card isn't published yet,
+  such as GPT-6.3 Astra) get a conservative 1M window with unknown output;
+  add a `GPT6_PUBLISHED_LIMITS` row only from an AWS model card.
 - `openai` → the OpenAI table, with `maxInputTokens` re-derived via
   `openaiMaxInputTokens()` (context window minus reserved output budget) —
   the table itself doesn't set it. GPT-5.6 Sol/Terra/Luna/bare/snapshot IDs
