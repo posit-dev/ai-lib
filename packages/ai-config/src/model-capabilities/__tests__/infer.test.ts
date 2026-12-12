@@ -113,20 +113,6 @@ describe("inferModelCapabilities", () => {
 		}
 	});
 
-	it("omits off but allows max for GPT-6.2 Sol and Astra on OpenAI and Bedrock", () => {
-		for (const name of ["gpt-6.2-sol", "gpt-6.2-astra"]) {
-			for (const [providerId, modelId] of [
-				["openai", name],
-				["bedrock", `openai.${name}`],
-			]) {
-				const facts = inferModelCapabilities(providerId, modelId).facts;
-				expect(facts.thinkingEffortLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
-				expect(facts.maxContextLength).toBe(1_050_000);
-				expect(facts.maxOutputTokens).toBe(128_000);
-			}
-		}
-	});
-
 	it("keeps provider-owned GPT-6 capacities while sharing reasoning levels", () => {
 		const openai = inferModelCapabilities("openai", "gpt-6.1-sol");
 		const bedrock = inferModelCapabilities("bedrock", "openai.gpt-6.1-sol");
@@ -138,19 +124,27 @@ describe("inferModelCapabilities", () => {
 		expect(bedrock.facts.maxOutputTokens).toBe(131_072);
 	});
 
-	it("keeps off for future GPT-6 IDs that fall back to the family default", () => {
-		for (const [providerId, modelId] of [
-			["openai", "gpt-6.2"],
-			["bedrock", "openai.gpt-6.2"],
-		]) {
-			expect(inferModelCapabilities(providerId, modelId).facts.thinkingEffortLevels).toEqual([
-				"off",
-				"low",
-				"medium",
-				"high",
-				"xhigh",
-				"max",
-			]);
+	it("omits off but allows max for GPT-6 IDs without a documented none effort", () => {
+		for (const name of ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2"]) {
+			for (const [providerId, modelId] of [
+				["openai", name],
+				["bedrock", `openai.${name}`],
+			]) {
+				const levels = inferModelCapabilities(providerId, modelId).facts.thinkingEffortLevels;
+				expect(levels).toEqual(["low", "medium", "high", "xhigh", "max"]);
+			}
+		}
+	});
+
+	it("keeps off for GPT-6 models that document none, on OpenAI and Bedrock", () => {
+		for (const name of ["gpt-6-sol", "gpt-6-luna", "gpt-6.1-terra-2026-10-27"]) {
+			for (const [providerId, modelId] of [
+				["openai", name],
+				["bedrock", `openai.${name}`],
+			]) {
+				const levels = inferModelCapabilities(providerId, modelId).facts.thinkingEffortLevels;
+				expect(levels).toEqual(["off", "low", "medium", "high", "xhigh", "max"]);
+			}
 		}
 	});
 

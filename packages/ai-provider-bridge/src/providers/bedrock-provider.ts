@@ -322,8 +322,8 @@ function createBedrockModelFetcher(
 					{
 						id,
 						// Mantle IDs are vendor-prefixed OpenAI IDs ("openai.gpt-5.6-sol"), so
-						// the curated OpenAI display names apply once the prefix is stripped.
-						// Unknown IDs fall back to the bare ID, as before.
+						// the OpenAI display names apply once the prefix is stripped: curated,
+						// or derived for GPT-6+ IDs. Other unknown IDs fall back to the bare ID.
 						name: getOpenAIModelName(id.replace(/^openai\./, "")),
 						providerId,
 						vendor: "openai",

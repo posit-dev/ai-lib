@@ -222,6 +222,16 @@ describe("Bedrock provider Mantle aggregation", () => {
 		expect(listFoundationModels).toHaveBeenCalledTimes(1);
 	});
 
+	it("names an uncurated GPT-6 Mantle model from its ID", async () => {
+		listMantleModels.mockResolvedValueOnce([{ id: "openai.gpt-6.3-astra" }]);
+		const registry = new ProviderRegistry(logger());
+		registerBedrockProvider(registry, logger());
+
+		const models = await registry.getModelsForProvider("bedrock", credentialsFor("us-east-2"));
+
+		expect(models.find((model) => model.id === "openai.gpt-6.3-astra")?.name).toBe("GPT-6.3 Astra");
+	});
+
 	it.each(["openai.gpt-6.1-sol", "openai.gpt-6.1-sol-2026-09-29"])(
 		"discovers %s on Responses without the unsupported off level",
 		async (id) => {
