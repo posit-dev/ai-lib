@@ -68,6 +68,14 @@ branching on it; the strip helper is private to the module, so there is no way t
   strips markers placed directly on empty text parts, whatever placed them. Whitespace counts as
   content. Non-empty marked scalar output passes through; the SDK (≥ 3.0.106) wraps it.
 
+Discovery may report prices a server states as facts on `ModelInfo.reportedTokenRates`, as it
+reports `capabilityFacts`, because only discovery knows each model's route. Posit Connect's
+discovery reads its AI Gateway's default prices and admin overrides
+(`fetchConnectGatewayRates`) and stamps the effective rates on models that pass a usage-parity
+rule (`GATEWAY_RATE_PARITY`, empty until live checks record passing models). Pricing policy
+(how cost is computed, what an unknown price means, precedence over static tables) stays with
+consumers.
+
 ### Default product User-Agent
 
 `ProviderRegistry` owns the host's product identity. `registerAllProviders()` passes the one
