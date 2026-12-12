@@ -21,18 +21,23 @@ export type Gpt6ModelProfile = Required<
 	>
 >;
 
-const GPT6_EFFORT_LEVELS = ["off", "low", "medium", "high", "xhigh", "max"];
+const GPT6_NO_OFF_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+const GPT6_EFFORT_LEVELS = ["off", ...GPT6_NO_OFF_EFFORT_LEVELS];
 // The product's "off" maps onto OpenAI's "none" effort (the OpenAI client
 // omits reasoning_effort; Bedrock Mantle sends the wire value "none").
-// Sources verified 2026-09-22 (Astra), 2026-09-30 (6.1 Sol), 2026-11-18 (6.2):
-// https://developers.openai.com/api/docs/models/gpt-6-astra
-// https://developers.openai.com/api/docs/models/gpt-6.1-sol
-// https://developers.openai.com/api/docs/models/gpt-6.2-sol
-// https://developers.openai.com/api/docs/models/gpt-6.2-astra
-// None of these models offers "none", so the product must not offer "off".
-// This is a model property, so it applies to every accepted suffix of these names.
-const GPT6_NO_OFF_EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"];
-const GPT6_NO_OFF_MODEL = /^gpt-6(?:-astra|\.1-sol|\.2-(?:sol|astra))(?:-|$)/;
+// Most GPT-6 models don't offer "none", so "off" is the exception: only models
+// whose OpenAI page documents it are listed here. Every other GPT-6 ID,
+// including unknown future ones, gets no "off". A wrong guess in that direction
+// costs little: with built-in metadata, the host maps a stored "off" to the
+// lowest level ("low") rather than sending the unsupported "none", so the
+// model still spends some reasoning tokens.
+// Sources:
+// https://developers.openai.com/api/docs/models/gpt-6-sol
+// https://developers.openai.com/api/docs/models/gpt-6-luna
+// https://developers.openai.com/api/docs/models/gpt-6.1-terra
+// This is a model property, so it applies to the bare ID and its dated
+// snapshots, but not to other suffixes (`gpt-6-solar`, `gpt-6-sol-preview`).
+const GPT6_NONE_EFFORT_MODEL = /^gpt-6(?:-sol|-luna|\.1-terra)(?:-\d{4}-\d{2}-\d{2})?$/;
 const IMAGE_MEDIA_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"];
 
 /**
@@ -48,11 +53,8 @@ export function getGpt6ModelProfile(modelId: string): Gpt6ModelProfile | undefin
 		supportsImages: true,
 		supportedInputMediaTypes: IMAGE_MEDIA_TYPES,
 		supportsToolResultImages: true,
-		// Original Sol/Luna, 6.1 Terra, and unknown future GPT-6 IDs keep "off".
-		// 6.1 Terra documents "none" (verified 2026-10-27):
-		// https://developers.openai.com/api/docs/models/gpt-6.1-terra
-		thinkingEffortLevels: GPT6_NO_OFF_MODEL.test(modelId)
-			? GPT6_NO_OFF_EFFORT_LEVELS
-			: GPT6_EFFORT_LEVELS,
+		thinkingEffortLevels: GPT6_NONE_EFFORT_MODEL.test(modelId)
+			? GPT6_EFFORT_LEVELS
+			: GPT6_NO_OFF_EFFORT_LEVELS,
 	};
 }

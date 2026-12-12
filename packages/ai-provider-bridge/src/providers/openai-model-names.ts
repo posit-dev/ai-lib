@@ -3,11 +3,12 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Curated OpenAI model display names
- * Maps model ID -> human-readable name
+ * OpenAI model display names.
  *
- * Maintained manually based on https://platform.openai.com/docs/models
- * Updated: March 2026
+ * `OPENAI_MODEL_NAMES` is a curated table (ID -> human-readable name),
+ * maintained manually based on https://platform.openai.com/docs/models.
+ * `getOpenAIModelName` also derives names for GPT-6 and later IDs that the
+ * table doesn't list, so a new GPT-6.x release needs no edit here.
  */
 export const OPENAI_MODEL_NAMES: Record<string, string> = {
 	// GPT-5 series
@@ -25,13 +26,6 @@ export const OPENAI_MODEL_NAMES: Record<string, string> = {
 	"gpt-5.6-sol": "GPT-5.6 Sol",
 	"gpt-5.6-terra": "GPT-5.6 Terra",
 	"gpt-5.6-luna": "GPT-5.6 Luna",
-	"gpt-6-astra": "GPT-6 Astra",
-	"gpt-6-sol": "GPT-6 Sol",
-	"gpt-6.1-sol": "GPT-6.1 Sol",
-	"gpt-6.1-terra": "GPT-6.1 Terra",
-	"gpt-6.2-sol": "GPT-6.2 Sol",
-	"gpt-6.2-astra": "GPT-6.2 Astra",
-	"gpt-6-luna": "GPT-6 Luna",
 	"gpt-5-mini": "GPT-5 Mini",
 	"gpt-5-nano": "GPT-5 Nano",
 	"gpt-5-pro": "GPT-5 Pro",
@@ -107,9 +101,31 @@ function formatSnapshotDate(year: string, month: string, day: string): string {
 	return `${monthName} ${dayNumber}, ${year}`;
 }
 
+const DATED_SNAPSHOT = /-(\d{4})-(\d{2})-(\d{2})$/;
+// GPT-<major>[.<minor>] followed by one or more `-word` parts, e.g. gpt-6.3-sol.
+const DERIVABLE_ID = /^gpt-(\d+)(?:\.(\d+))?-([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const FIRST_DERIVED_MAJOR = 6;
+
+function deriveGptName(modelId: string): string | undefined {
+	const match = modelId.match(DERIVABLE_ID);
+	if (!match || Number(match[1]) < FIRST_DERIVED_MAJOR) return undefined;
+	const [, major, minor, words] = match;
+	const version = minor === undefined ? major : `${major}.${minor}`;
+	const title = words
+		.split("-")
+		.map((word) => word[0].toUpperCase() + word.slice(1))
+		.join(" ");
+	return `GPT-${version} ${title}`;
+}
+
+function getUndatedOpenAIModelName(modelId: string): string | undefined {
+	return OPENAI_MODEL_NAMES[modelId] ?? deriveGptName(modelId);
+}
+
 /**
- * Get display name for an OpenAI model
- * Falls back to ID if not in lookup table
+ * Get display name for an OpenAI model: the curated name, a dated snapshot of
+ * a nameable base ("<base name> (Mon D, YYYY)"), a name derived from a GPT-6+
+ * ID ("gpt-6.3-sol" -> "GPT-6.3 Sol"), or else the ID itself.
  */
 export function getOpenAIModelName(modelId: string): string {
 	const name = OPENAI_MODEL_NAMES[modelId];
@@ -117,15 +133,16 @@ export function getOpenAIModelName(modelId: string): string {
 		return name;
 	}
 
-	const snapshotMatch = modelId.match(/-(\d{4})-(\d{2})-(\d{2})$/);
+	const snapshotMatch = modelId.match(DATED_SNAPSHOT);
 	if (snapshotMatch) {
 		const [snapshotSuffix, year, month, day] = snapshotMatch;
-		const baseId = modelId.slice(0, -snapshotSuffix.length);
-		const baseName = OPENAI_MODEL_NAMES[baseId];
-		if (baseName) {
-			return `${baseName} (${formatSnapshotDate(year, month, day)})`;
-		}
+		const baseName = getUndatedOpenAIModelName(modelId.slice(0, -snapshotSuffix.length));
+		// A snapshot whose base can't be named stays raw; deriving it would
+		// title-case the date as words.
+		return baseName === undefined
+			? modelId
+			: `${baseName} (${formatSnapshotDate(year, month, day)})`;
 	}
 
-	return modelId;
+	return deriveGptName(modelId) ?? modelId;
 }

@@ -21,6 +21,14 @@ const DATED_SNAPSHOT_SUFFIX = /-\d{4}-\d{2}-\d{2}$/;
 // https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-openai-gpt-6-2-astra.html
 // 6.1 Sol's card lists a 1M window and 131,072 output tokens, unlike the
 // 1.05M / 128K of the others.
+
+// GPT-6 IDs without a card get the smallest window and output ceiling on any
+// card above. Without an output ceiling, the host would fall back to its
+// generic 16,384 tokens, which reasoning alone can exhaust at high effort.
+// The output ceiling is deliberately a fact, not just a request default: context
+// policy reserves it from the window, so routes without a pricing boundary
+// (Connect) get an input limit and auto-compaction instead of none.
+const GPT6_UNPUBLISHED_LIMITS = { maxContextLength: 1_000_000, maxOutputTokens: 128_000 };
 const GPT6_PUBLISHED_LIMITS = new Map<
 	string,
 	Required<Pick<InferredModelCapabilities, "maxContextLength" | "maxOutputTokens">>
@@ -67,11 +75,11 @@ export function getBedrockMantleModelCapabilities(
 		// Reasoning follows model identity, but limits follow the exact ID:
 		// only bare and dated IDs of models with a published card get their
 		// limits (unlike GPT-5.6, whose output ceiling AWS does not publish).
-		// Other suffixes and unknown future GPT-6 IDs default to the 1M window
-		// with no output ceiling, even when they share a reasoning rule.
-		const limits = GPT6_PUBLISHED_LIMITS.get(bareId.replace(DATED_SNAPSHOT_SUFFIX, "")) ?? {
-			maxContextLength: 1_000_000,
-		};
+		// Other suffixes and unknown future GPT-6 IDs get the unpublished
+		// defaults, even when they share a reasoning rule.
+		const limits =
+			GPT6_PUBLISHED_LIMITS.get(bareId.replace(DATED_SNAPSHOT_SUFFIX, "")) ??
+			GPT6_UNPUBLISHED_LIMITS;
 		return {
 			...gpt6,
 			...limits,
