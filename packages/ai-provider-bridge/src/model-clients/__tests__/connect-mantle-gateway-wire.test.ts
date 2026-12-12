@@ -124,15 +124,26 @@ async function chatWithDiscoveredModel(modelId: string, protocolOverride?: Proto
 	expect(model).toBeDefined();
 	const client = providers.getClientForProvider("posit-connect", credentials)!;
 	const before = capture.calls.length;
-	await consumeIgnoringNetworkFailure(
-		client.chat({
-			model: model!.id,
-			protocol: protocolOverride ?? model!.protocol,
-			baseUrl: model!.baseUrl,
-			messages: [{ role: "user", content: "Hello" }],
-			cancellationToken,
-		}),
-	);
+	// The mocked 400 fails the chat, and BedrockClient leaves AI SDK's default
+	// error logging on, so expect its one APICallError log.
+	const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+	try {
+		await consumeIgnoringNetworkFailure(
+			client.chat({
+				model: model!.id,
+				protocol: protocolOverride ?? model!.protocol,
+				baseUrl: model!.baseUrl,
+				messages: [{ role: "user", content: "Hello" }],
+				cancellationToken,
+			}),
+		);
+		expect(consoleError).toHaveBeenCalledTimes(1);
+		expect(consoleError).toHaveBeenCalledWith(
+			expect.objectContaining({ name: "AI_APICallError", statusCode: 400 }),
+		);
+	} finally {
+		consoleError.mockRestore();
+	}
 	const inference = capture.calls.slice(before);
 	expect(inference.length).toBeGreaterThan(0);
 	const [input, init] = inference[0];
