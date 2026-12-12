@@ -50,7 +50,7 @@ export function getConnectBedrockModelCapabilities(
 		family: caps.family,
 		thinkingEffortLevels: caps.thinkingEffortLevels,
 		maxContextLength,
-		maxInputTokens: maxContextLength - maxOutputTokens,
+		maxInputTokens: caps.maxInputTokens ?? maxContextLength - maxOutputTokens,
 		maxOutputTokens,
 		supportsTools: true,
 		supportsImages: caps.supportsImages,

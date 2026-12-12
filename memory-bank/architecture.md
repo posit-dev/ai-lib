@@ -354,7 +354,8 @@ Converse accepts tool-result images only from some models (Claude and Nova), so
 on the Converse route `BedrockClient` moves them out of the tool result when the
 request's `supportsToolResultImages` is explicitly `false` (into a follow-up user
 message, or a text note for a text-only model), as the Mantle Chat route does. An absent flag
-keeps them native, as before.
+keeps them native, as before. Only inline `image-data` parts move; MCP `file-data` images
+are sent as they are.
 
 Mantle uses SigV4 AWS credentials; Bedrock bearer API keys do not enable the
 route. It also has its own IAM namespace: discovery needs

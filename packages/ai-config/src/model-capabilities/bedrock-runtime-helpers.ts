@@ -9,7 +9,8 @@ import { getAnthropicModelCapabilities } from "./anthropic-helpers.js";
 const NOVA_MEDIA_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"];
 
 // Matched by containment so bare, inference-profile (`us.`, `global.`), and
-// ARN forms of an id all match.
+// ARN forms that contain the model id all match. Application-profile ARNs are
+// opaque and match nothing.
 const ERGO = /(?:^|[./:])amazon\.ergo-/;
 // Nova Micro is text-only.
 const NOVA_WITH_IMAGES = /(?:^|[./:])amazon\.nova-(?!micro)/;
@@ -24,7 +25,7 @@ const ERGO_OUTPUT = 131_072;
  * Capabilities of a model served on the Bedrock Runtime endpoint (Converse,
  * or Anthropic Messages for Claude), keyed by model id. Shared by direct
  * Bedrock discovery, `inferModelCapabilities`, and the Posit Connect Bedrock
- * gateway so they cannot disagree.
+ * gateway so they agree on every fact it answers.
  *
  * Image flags are always answered. Converse accepts images in tool results
  * only from Claude and Nova (AWS `ToolResultContentBlock` reference), so every

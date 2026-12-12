@@ -27,6 +27,7 @@ vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
 import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
 import type { CancellationToken } from "../../types";
 import { BedrockClient } from "../BedrockClient";
+import type { ModelClientChatParams } from "../ModelClient";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,
@@ -49,23 +50,16 @@ async function consumeIgnoringNetworkFailure(
 }
 
 /**
- * Send one request through the stubbed fetch. The mocked 400 fails the call,
- * and BedrockClient leaves AI SDK's default error logging on, so expect its
- * one APICallError log.
+ * Send one request through a stubbed fetch and return the captured call. The
+ * mocked 400 fails the call, and BedrockClient leaves AI SDK's default error
+ * logging on, so expect its one APICallError log.
  */
-async function send(client: BedrockClient, model: string, baseUrl?: string) {
+async function captureFailedRequest(request: () => ReturnType<BedrockClient["chat"]>) {
 	const capture = createRawFetchCapture(async () => new Response("{}", { status: 400 }));
 	vi.stubGlobal("fetch", capture.mock);
 	const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
 	try {
-		await consumeIgnoringNetworkFailure(
-			client.chat({
-				model,
-				baseUrl,
-				messages: [{ role: "user", content: "Hello" }],
-				cancellationToken,
-			}),
-		);
+		await consumeIgnoringNetworkFailure(request());
 		expect(consoleError).toHaveBeenCalledTimes(1);
 		expect(consoleError).toHaveBeenCalledWith(
 			expect.objectContaining({ name: "AI_APICallError", statusCode: 400 }),
@@ -73,7 +67,18 @@ async function send(client: BedrockClient, model: string, baseUrl?: string) {
 	} finally {
 		consoleError.mockRestore();
 	}
-	const [input, init] = capture.call(0);
+	return capture.single();
+}
+
+async function send(client: BedrockClient, model: string, baseUrl?: string) {
+	const [input, init] = await captureFailedRequest(() =>
+		client.chat({
+			model,
+			baseUrl,
+			messages: [{ role: "user", content: "Hello" }],
+			cancellationToken,
+		}),
+	);
 	return {
 		url: String(input instanceof Request ? input.url : input),
 		authorization: new Headers(init?.headers).get("authorization"),
@@ -162,75 +167,109 @@ describe("Bedrock Converse tool-result images", () => {
 		content: Array<{ text?: string; image?: { source: { bytes: string } } }>;
 	}
 
-	async function sendConverse(
-		model: string,
-		flags: { supportsImages?: boolean; supportsToolResultImages?: boolean },
-	) {
-		const capture = createRawFetchCapture(async () => new Response("{}", { status: 400 }));
-		vi.stubGlobal("fetch", capture.mock);
-		const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+	type ImageOptions = Pick<
+		ModelClientChatParams,
+		"protocol" | "supportsImages" | "supportsToolResultImages"
+	>;
+
+	async function sendConverse(model: string, options: ImageOptions) {
 		// The SDK deprecates `image-data` tool-result parts, which the host still
-		// sends; collect its warnings instead of letting them reach stderr.
+		// sends, and the `image` user parts the transform moves them into; collect
+		// its warnings instead of letting them reach stderr.
 		const warnings: Parameters<LogWarningsFunction>[0]["warnings"][number][] = [];
 		vi.stubGlobal("AI_SDK_LOG_WARNINGS", ((options) => {
 			warnings.push(...options.warnings);
 		}) satisfies LogWarningsFunction);
-		try {
-			await consumeIgnoringNetworkFailure(
-				new BedrockClient(explicitKeys).chat({
-					model,
-					...flags,
-					messages,
-					tools: {
-						render: {
-							description: "Render a plot",
-							inputSchema: jsonSchema({ type: "object", properties: {} }),
-						},
+		const [, init] = await captureFailedRequest(() =>
+			new BedrockClient(explicitKeys).chat({
+				model,
+				...options,
+				messages,
+				tools: {
+					render: {
+						description: "Render a plot",
+						inputSchema: jsonSchema({ type: "object", properties: {} }),
 					},
-					cancellationToken,
-				}),
-			);
-			expect(consoleError).toHaveBeenCalledTimes(1);
-		} finally {
-			consoleError.mockRestore();
-		}
+				},
+				cancellationToken,
+			}),
+		);
 		for (const warning of warnings) {
 			expect(warning).toMatchObject({
 				type: "deprecated",
-				setting: '"tool-result" content of type "image-data"',
+				setting: expect.toBeOneOf([
+					'"tool-result" content of type "image-data"',
+					'"image" content part',
+				]),
 			});
 		}
-		const [, init] = capture.single();
 		const raw = String(init?.body);
-		const body: { messages: Array<{ content: Array<{ toolResult?: ConverseToolResult }> }> } =
-			JSON.parse(raw);
-		const toolResults = body.messages.flatMap((message) =>
-			message.content.flatMap((block) => (block.toolResult ? [block.toolResult] : [])),
-		);
-		return { raw, toolResults };
+		const body: {
+			messages: Array<{ content: Array<{ toolResult?: ConverseToolResult; image?: unknown }> }>;
+		} = JSON.parse(raw);
+		const blocks = body.messages.flatMap((message) => message.content);
+		return {
+			plotCount: raw.split(PLOT).length - 1,
+			toolResults: blocks.flatMap((block) => (block.toolResult ? [block.toolResult] : [])),
+			separateImages: blocks.filter((block) => block.image !== undefined),
+		};
 	}
 
-	it.each([
-		["text-only model (Ergo)", "us.amazon.ergo-1.0", false],
-		["model with tool-result images (Nova)", "us.amazon.nova-pro-v1:0", true],
-		["model with no capability flags", "us.amazon.ergo-1.0", undefined],
-	] as const)("%s", async (_label, model, flag) => {
-		const flags =
-			flag === undefined ? {} : { supportsImages: flag, supportsToolResultImages: flag };
-		const { raw, toolResults } = await sendConverse(model, flags);
+	const nativeImage = expect.objectContaining({
+		image: expect.objectContaining({ source: { bytes: PLOT } }),
+	});
 
-		expect(toolResults).toHaveLength(1);
-		expect(toolResults[0].toolUseId).toBe("call-1");
-		if (flag === false) {
-			expect(raw).not.toContain(PLOT);
-			expect(toolResults[0].content).toEqual([
-				{ text: expect.stringContaining("does not support image input") },
-			]);
-		} else {
-			// Both an explicit `true` and absent flags keep the image native.
-			expect(toolResults[0].content).toEqual([
-				expect.objectContaining({ image: expect.objectContaining({ source: { bytes: PLOT } }) }),
-			]);
-		}
+	it.each([
+		{
+			label: "text-only model (Ergo): a note, no image anywhere",
+			model: "us.amazon.ergo-1.0",
+			options: { supportsImages: false, supportsToolResultImages: false },
+			toolResult: [{ text: expect.stringContaining("does not support image input") }],
+			separateImages: [],
+			plotCount: 0,
+		},
+		{
+			label: "model with tool-result images (Nova): image stays in the result",
+			model: "us.amazon.nova-pro-v1:0",
+			options: { supportsImages: true, supportsToolResultImages: true },
+			toolResult: [nativeImage],
+			separateImages: [],
+			plotCount: 1,
+		},
+		{
+			label: "model with no capability flags: image stays in the result",
+			model: "us.amazon.ergo-1.0",
+			options: {},
+			toolResult: [nativeImage],
+			separateImages: [],
+			plotCount: 1,
+		},
+		{
+			label: "explicit Converse, user-message images only: image moves out of the result",
+			model: "us.amazon.ergo-1.0",
+			options: {
+				protocol: "bedrock-converse",
+				supportsImages: true,
+				supportsToolResultImages: false,
+			},
+			toolResult: [{ text: "Retrieved. Image follows." }],
+			separateImages: [nativeImage],
+			plotCount: 1,
+		},
+	] satisfies Array<{
+		label: string;
+		model: string;
+		options: ImageOptions;
+		toolResult: unknown[];
+		separateImages: unknown[];
+		plotCount: number;
+	}>)("$label", async ({ model, options, toolResult, separateImages, plotCount }) => {
+		const result = await sendConverse(model, options);
+
+		expect(result.toolResults).toHaveLength(1);
+		expect(result.toolResults[0].toolUseId).toBe("call-1");
+		expect(result.toolResults[0].content).toEqual(toolResult);
+		expect(result.separateImages).toEqual(separateImages);
+		expect(result.plotCount).toBe(plotCount);
 	});
 });

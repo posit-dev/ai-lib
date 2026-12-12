@@ -64,6 +64,33 @@ function isMantleProtocol(
 	return protocol === "openai-chat" || protocol === "openai-responses";
 }
 
+type BedrockRoute = Extract<
+	Protocol,
+	"anthropic-messages" | "bedrock-converse" | "openai-chat" | "openai-responses"
+>;
+
+/**
+ * The wire route a request takes: the explicit protocol when set, otherwise
+ * Anthropic Messages for Claude ids and Converse for everything else.
+ * Resolved once per request so model creation and request preparation
+ * cannot pick different routes.
+ */
+function resolveBedrockRoute(protocol: string | undefined, modelId: string): BedrockRoute {
+	const normalized = normalizeProtocol(protocol);
+	if (!normalized) {
+		return isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse";
+	}
+	switch (normalized) {
+		case "anthropic-messages":
+		case "bedrock-converse":
+		case "openai-chat":
+		case "openai-responses":
+			return normalized;
+		default:
+			throw new Error(`Unsupported protocol for Bedrock: ${normalized}`);
+	}
+}
+
 export interface BedrockClientConfig {
 	region: string;
 	profile?: string;
@@ -94,27 +121,16 @@ export class BedrockClient implements ModelClient {
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
-		const normalizedProtocol = normalizeProtocol(params.protocol);
-
-		if (
-			normalizedProtocol &&
-			normalizedProtocol !== "anthropic-messages" &&
-			normalizedProtocol !== "bedrock-converse" &&
-			normalizedProtocol !== "openai-chat" &&
-			normalizedProtocol !== "openai-responses"
-		) {
-			throw new Error(`Unsupported protocol for Bedrock: ${normalizedProtocol}`);
-		}
+		const route = resolveBedrockRoute(params.protocol, params.model);
 
 		// Hosted web search exists only on the Mantle Responses route (which
 		// speaks the OpenAI Responses wire shape). Reject an explicit request on
 		// any other route before any network call rather than silently dropping
 		// the requested capability.
-		if (params.webSearchEnabled && normalizedProtocol !== "openai-responses") {
+		if (params.webSearchEnabled && route !== "openai-responses") {
 			throw new Error(
 				`webSearchEnabled is only supported on the Bedrock Mantle Responses route, but this ` +
-					`request routes to ${normalizedProtocol ?? "the inferred Converse/Anthropic route"} ` +
-					`(model: ${params.model})`,
+					`request routes to ${route} (model: ${params.model})`,
 			);
 		}
 
@@ -138,13 +154,13 @@ export class BedrockClient implements ModelClient {
 		const model = this.createModel(
 			params.model,
 			transport,
-			normalizedProtocol,
+			route,
 			params.baseUrl,
 			params.metadata?.sessionId,
 			// A model's own base URL (Connect gateway, custom provider) wins, as an
 			// endpoint set in code does in the AWS SDK; Mantle has no configured
 			// endpoint. Only then is the AWS configuration read.
-			params.baseUrl === undefined && !isMantleProtocol(normalizedProtocol)
+			params.baseUrl === undefined && !isMantleProtocol(route)
 				? (await resolveConfiguredBedrockEndpoints({ profile: this.config.profile })).runtime
 				: undefined,
 		);
@@ -152,11 +168,7 @@ export class BedrockClient implements ModelClient {
 		// Create abort controller with cleanup to prevent EventEmitter memory leaks
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
 
-		// Determine whether to use Anthropic-style provider options.
-		// Respect explicit protocol when set; otherwise fall back to model-ID heuristic.
-		const isAnthropic = normalizedProtocol
-			? normalizedProtocol === "anthropic-messages"
-			: isAnthropicModel(params.model);
+		const isAnthropic = route === "anthropic-messages";
 
 		// For Anthropic models on Bedrock, pass thinking config via providerOptions.
 		// The createBedrockAnthropic provider uses AnthropicMessagesLanguageModel internally,
@@ -171,8 +183,8 @@ export class BedrockClient implements ModelClient {
 				})
 			: { providerOptions: undefined, headers: undefined };
 
-		const isMantleChat = normalizedProtocol === "openai-chat";
-		const isMantleResponses = normalizedProtocol === "openai-responses";
+		const isMantleChat = route === "openai-chat";
+		const isMantleResponses = route === "openai-responses";
 		// Transport veto: Mantle serializes OpenAI explicit-cache fields only on
 		// its Responses route, so the host's opt-in is honored there alone.
 		const usesExplicitPromptCaching =
@@ -186,7 +198,7 @@ export class BedrockClient implements ModelClient {
 		// Converse accepts tool-result images only from some models (Nova,
 		// Claude), so it transforms them only when the host says the model
 		// can't take them; an absent flag keeps them native.
-		const isConverse = !isAnthropic && !isMantleChat && !isMantleResponses;
+		const isConverse = route === "bedrock-converse";
 		let messagesToSend = params.messages;
 		if (
 			hasImagesInToolResults(params.messages) &&
@@ -293,14 +305,11 @@ export class BedrockClient implements ModelClient {
 	 * override is logged). Mantle also honors an explicit `baseUrl` but has no
 	 * runtime-endpoint or configured-endpoint fallback and is vetoed entirely
 	 * under FIPS, with no override.
-	 *
-	 * When an explicit `protocol` is provided, it takes precedence over the
-	 * model-ID heuristic.
 	 */
 	private createModel(
 		modelId: string,
 		transport: BedrockTransport,
-		protocol: Protocol | undefined,
+		route: BedrockRoute,
 		baseUrl: string | undefined,
 		session: string | undefined,
 		configuredRuntimeEndpoint: string | undefined,
@@ -317,10 +326,10 @@ export class BedrockClient implements ModelClient {
 			session,
 		});
 
-		if (isMantleProtocol(protocol)) {
+		if (isMantleProtocol(route)) {
 			if (!transport.mantleEnabled) {
 				throw new Error(
-					`Bedrock protocol ${protocol} is unavailable when AWS FIPS endpoints are enabled`,
+					`Bedrock protocol ${route} is unavailable when AWS FIPS endpoints are enabled`,
 				);
 			}
 			const mantle = createBedrockMantle({
@@ -333,7 +342,7 @@ export class BedrockClient implements ModelClient {
 				apiKey: "",
 				...(loggedFetch && { fetch: loggedFetch }),
 			});
-			return protocol === "openai-chat" ? mantle.chat(modelId) : mantle.responses(modelId);
+			return route === "openai-chat" ? mantle.chat(modelId) : mantle.responses(modelId);
 		}
 
 		if (baseUrl && transport.useFipsEndpoint) {
@@ -350,11 +359,7 @@ export class BedrockClient implements ModelClient {
 		refuseConfiguredEndpointUnderFips(transport, configuredRuntimeEndpoint);
 		const runtimeBaseUrl = baseUrl ?? configuredRuntimeEndpoint ?? transport.runtimeBaseUrl;
 
-		const useAnthropicApi = protocol
-			? protocol === "anthropic-messages"
-			: isAnthropicModel(modelId);
-
-		if (useAnthropicApi) {
+		if (route === "anthropic-messages") {
 			return createBedrockAnthropic({
 				region: this.config.region,
 				baseURL: runtimeBaseUrl,
