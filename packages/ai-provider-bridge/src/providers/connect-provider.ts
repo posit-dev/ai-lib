@@ -464,7 +464,7 @@ function bedrockGatewayModels(
 			baseName: model.name,
 			providerId,
 			vendor,
-			...getConnectBedrockModelCapabilities(model.id, vendor),
+			...getConnectBedrockModelCapabilities(model.id),
 			supportsTools: supportsBedrockConverseTools(vendor, model.responseStreamingSupported),
 			protocol:
 				getAnthropicModelCapabilities(model.id) !== undefined

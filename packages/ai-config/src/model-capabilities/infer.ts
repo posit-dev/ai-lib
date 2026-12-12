@@ -10,6 +10,7 @@ import type {
 import type { Protocol } from "../vocabulary.js";
 import { getAnthropicModelCapabilities } from "./anthropic-helpers.js";
 import { getBedrockMantleModelCapabilities } from "./bedrock-mantle-helpers.js";
+import { getBedrockRuntimeModelCapabilities } from "./bedrock-runtime-helpers.js";
 import { getDeepSeekModelCapabilities } from "./deepseek-helpers.js";
 import { getGeminiApiModelCapabilities } from "./gemini-api-helpers.js";
 import { getGeminiModelCapabilities } from "./gemini-helpers.js";
@@ -48,7 +49,7 @@ function familyDefaults(providerId: string, modelId: string): Partial<InferredMo
 			return getAnthropicModelCapabilities(modelId) ?? {};
 		case "bedrock":
 			return (
-				getBedrockMantleModelCapabilities(modelId) ?? getAnthropicModelCapabilities(modelId) ?? {}
+				getBedrockMantleModelCapabilities(modelId) ?? getBedrockRuntimeModelCapabilities(modelId)
 			);
 		case "openai": {
 			const caps = getOpenAIModelCapabilities(modelId);

@@ -692,8 +692,16 @@ capability degrades gracefully, overstating it breaks requests.
 Per-provider cases:
 
 - `anthropic` → the Anthropic table.
-- `bedrock` → the Mantle OpenAI-family table first, then the Anthropic table.
-  The Mantle rules deliberately exclude safeguard and unknown IDs; gpt-oss
+- `bedrock` → the Mantle OpenAI-family table first, then the Bedrock Runtime
+  lookup (`getBedrockRuntimeModelCapabilities`, `bedrock-runtime-helpers.ts`).
+  The Runtime lookup is the one source that direct discovery, inference, and
+  the Connect gateway (`getConnectBedrockModelCapabilities`) all use for
+  Runtime models: Claude ids take the Anthropic table, Amazon Ergo has its own
+  row (1M context, 131,072 output, text only), and image flags are always
+  answered — Claude and Nova (except Nova Micro) accept images in user
+  messages and tool results, every other id accepts neither. Ids are matched
+  by containment, so `us.`, `global.`, and ARN forms containing the id match.
+  Where the lookup gives no limits, each caller applies its own fallback. The Mantle rules deliberately exclude safeguard and unknown IDs; gpt-oss
   uses Chat Completions while GPT-5.x uses Responses. Verified GPT-5.6
   bare and Sol/Terra/Luna IDs, including dated named variants, carry the
   published 1M combined context fact while input and output remain unknown;
