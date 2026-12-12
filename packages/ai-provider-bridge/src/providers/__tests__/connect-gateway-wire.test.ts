@@ -365,7 +365,7 @@ describe("Connect Bedrock gateway model listing", () => {
 });
 
 describe("Connect gateway price requests", () => {
-	it("reads the default prices and the admin overrides with the discovery credential", async () => {
+	it("reads the default prices and the admin overrides with the discovery credential, and stamps the merge", async () => {
 		const guid = "dddd4444-4444-4444-4444-444444444444";
 		const pricing = readFileSync(
 			fileURLToPath(new URL("./fixtures/connect-gateway-pricing.json", import.meta.url)),
@@ -380,15 +380,28 @@ describe("Connect gateway price requests", () => {
 				return new Response(pricing);
 			}
 			if (url === "https://connect.example.com/__api__/v1/system/gateway/models") {
-				return new Response(JSON.stringify({ overrides: [] }));
+				return new Response(
+					JSON.stringify({
+						overrides: [
+							{
+								provider: "anthropic",
+								model: "claude-sonnet-4-5-20250929",
+								output_usd_per_million_tokens: 12,
+							},
+						],
+					}),
+				);
 			}
 			return new Response(JSON.stringify({ data: [{ id: "claude-sonnet-4-5-20250929" }] }));
 		});
 		vi.stubGlobal("fetch", capture.mock);
 		const registry = new ProviderRegistry(logger);
-		registerConnectProvider(registry, logger);
+		// Prices are requested only once some model has passed a parity check.
+		registerConnectProvider(registry, logger, undefined, process.env, [
+			{ provider: "anthropic", model: /./ },
+		]);
 
-		await registry.getModelsForProvider("posit-connect", {
+		const models = await registry.getModelsForProvider("posit-connect", {
 			type: "apikey",
 			apiKey: "federated-token",
 			baseUrl: "https://connect.example.com/",
@@ -407,5 +420,12 @@ describe("Connect gateway price requests", () => {
 				["https://connect.example.com/__api__/v1/system/gateway/models", expectedInit],
 			]),
 		);
+		// The sparse override replaces only the output rate.
+		expect(models[0].reportedTokenRates).toEqual({
+			inputPerMillion: 3,
+			outputPerMillion: 12,
+			cacheWritePerMillion: 3.75,
+			cacheReadPerMillion: 0.3,
+		});
 	});
 });

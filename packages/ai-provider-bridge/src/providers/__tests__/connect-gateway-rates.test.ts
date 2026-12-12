@@ -13,6 +13,7 @@ import {
 	registerConnectProvider,
 	stampConnectGatewayRates,
 	type GatewayRateParity,
+	type GatewayRateParityList,
 } from "../connect-provider";
 import { ProviderRegistry } from "../ProviderRegistry";
 
@@ -209,22 +210,24 @@ describe("Connect discovery with gateway prices", () => {
 		return fetchMock;
 	}
 
-	function discover() {
+	/** Discover with `rateParity`; by default, Anthropic models have passed. */
+	function discover(rateParity: GatewayRateParityList = [{ provider: "anthropic", model: /./ }]) {
 		vi.mocked(logger.debug).mockClear();
 		const registry = new ProviderRegistry(logger);
-		registerConnectProvider(registry, logger);
+		registerConnectProvider(registry, logger, undefined, process.env, rateParity);
 		return registry.getModelsForProvider("posit-connect", credentials);
 	}
 
-	// Pins the shipped rule: prices stay unreported until a parity check records a model.
-	it("reports no prices while no model has passed a parity check", async () => {
-		const fetchMock = stubDiscovery(async (url) =>
-			json(url === PRICING_URL ? pricingFixture : { overrides: [] }),
-		);
+	const servePrices = async (url: string) =>
+		json(url === PRICING_URL ? pricingFixture : { overrides: [] });
 
-		const models = await discover();
+	it("requests no prices while no model has passed a parity check", async () => {
+		const fetchMock = stubDiscovery(servePrices);
 
-		expect(fetchMock).toHaveBeenCalledWith(PRICING_URL, expect.anything());
+		const models = await discover([]);
+
+		expect(fetchMock).not.toHaveBeenCalledWith(PRICING_URL, expect.anything());
+		expect(fetchMock).not.toHaveBeenCalledWith(OVERRIDES_URL, expect.anything());
 		expect(models.map((discovered) => discovered.id)).toEqual([`${ANTHROPIC_PREFIX}/${SONNET}`]);
 		expect(models[0].reportedTokenRates).toBeUndefined();
 	});
@@ -234,11 +237,7 @@ describe("Connect discovery with gateway prices", () => {
 		["a disabled gateway", OVERRIDES_URL, () => json({ code: 4 }, 404)],
 		["a malformed body", PRICING_URL, () => json({ unexpected: true })],
 	])("keeps the models for %s", async (_name, failingUrl, failure) => {
-		stubDiscovery(async (url) =>
-			url === failingUrl
-				? failure()
-				: json(url === PRICING_URL ? pricingFixture : { overrides: [] }),
-		);
+		stubDiscovery(async (url) => (url === failingUrl ? failure() : servePrices(url)));
 
 		const models = await discover();
 
@@ -248,7 +247,7 @@ describe("Connect discovery with gateway prices", () => {
 		);
 	});
 
-	it("returns the models short of the discovery deadline when a price endpoint hangs", async () => {
+	it("returns the models at the price timeout when a price endpoint hangs", async () => {
 		vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 		const pricingRequested = Promise.withResolvers<void>();
 		stubDiscovery((url, init) => {
@@ -261,8 +260,8 @@ describe("Connect discovery with gateway prices", () => {
 
 		const discovery = discover();
 		await pricingRequested.promise;
-		// The discovery deadline is 15 s; only the price timeout may release the list.
-		await vi.advanceTimersByTimeAsync(14_999);
+		// The price timeout (5 s), not the 15 s discovery deadline, releases the list.
+		await vi.advanceTimersByTimeAsync(5_000);
 
 		const models = await discovery;
 		expect(models.map((discovered) => discovered.id)).toEqual([`${ANTHROPIC_PREFIX}/${SONNET}`]);

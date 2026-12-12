@@ -442,9 +442,9 @@ export async function fetchConnectIntegrations(
 const GATEWAY_PRICING_PATH = "/__api__/v1/system/gateway/pricing";
 const GATEWAY_OVERRIDES_PATH = "/__api__/v1/system/gateway/models";
 /**
- * How long discovery waits for the gateway's prices: well inside the 15 s
- * discovery deadline, so a slow pricing endpoint delays the model list by at
- * most this long and never loses it.
+ * When discovery asks the gateway's price reads to stop: well inside the 15 s
+ * discovery deadline, so with a fetch that honors abort, a slow pricing
+ * endpoint delays the model list by at most this long.
  */
 const GATEWAY_RATES_TIMEOUT_MS = 5_000;
 
@@ -626,17 +626,22 @@ export async function fetchConnectGatewayRates(
 /** Whether Connect's prices for one model may be reported; see {@link GATEWAY_RATE_PARITY}. */
 export type GatewayRateParity = (provider: string, wireModel: string) => boolean;
 
-/**
- * Models (by Connect provider string and wire model ID pattern) whose usage
- * PA reports in the same buckets Connect bills, so Connect's rates price it
- * correctly. Empty until live parity checks, comparing PA's usage buckets
- * with Connect's billed usage per model, record passing models or groups
- * with identical usage reporting.
- */
-const GATEWAY_RATE_PARITY: readonly { provider: string; model: RegExp }[] = [];
+/** Models, by Connect provider string and wire model ID pattern, whose prices may be reported. */
+export type GatewayRateParityList = readonly { provider: string; model: RegExp }[];
 
-const hasGatewayRateParity: GatewayRateParity = (provider, wireModel) =>
-	GATEWAY_RATE_PARITY.some((entry) => entry.provider === provider && entry.model.test(wireModel));
+/**
+ * Models whose usage PA reports in the same buckets Connect bills, so
+ * Connect's rates price it correctly. Empty until live parity checks,
+ * comparing PA's usage buckets with Connect's billed usage per model, record
+ * passing models or groups with identical usage reporting. While it is
+ * empty, discovery does not request prices.
+ */
+const GATEWAY_RATE_PARITY: GatewayRateParityList = [];
+
+function gatewayRateParity(list: GatewayRateParityList): GatewayRateParity {
+	return (provider, wireModel) =>
+		list.some((entry) => entry.provider === provider && entry.model.test(wireModel));
+}
 
 /**
  * Connect's pricing provider string for a discovery stamp's route. The
@@ -925,8 +930,10 @@ function createConnectModelFetcher(
 	providerId: ResolvedProviderId,
 	logger: Logger,
 	cache: ConnectIntegrationCache,
-	callbacks?: ConnectProviderCallbacks,
+	callbacks: ConnectProviderCallbacks | undefined,
+	rateParity: GatewayRateParityList,
 ) {
+	const hasRateParity = gatewayRateParity(rateParity);
 	const fetcher = createCachedModelFetcher<ApiKeyCredentials>({
 		providerId,
 		// The token AND the Connect server URL must both be present; without a
@@ -950,17 +957,19 @@ function createConnectModelFetcher(
 			const connectUrl = credentials.baseUrl!.replace(/\/+$/, "");
 			const credentialKey = await connectCredentialKey(connectUrl, credentials);
 			const templates = resolveTemplates(callbacks?.templates?.(), logger);
-			// Prices load alongside discovery and never cost the model list: any
-			// failure, including their own timeout, leaves models unpriced.
-			const gatewayRates = fetchConnectGatewayRates(connectUrl, credentials, signal).catch(
-				(error: unknown) => {
-					if (!signal.aborted) {
-						const message = error instanceof Error ? error.message : String(error);
-						logger.debug(`[posit-connect] Gateway prices unavailable: ${message}`);
-					}
-					return undefined;
-				},
-			);
+			// Prices load alongside discovery: any failure, including their own
+			// timeout, leaves models unpriced. While the parity list is empty,
+			// none are requested.
+			const gatewayRates =
+				rateParity.length === 0
+					? Promise.resolve(undefined)
+					: fetchConnectGatewayRates(connectUrl, credentials, signal).catch((error: unknown) => {
+							if (!signal.aborted) {
+								const message = error instanceof Error ? error.message : String(error);
+								logger.debug(`[posit-connect] Gateway prices unavailable: ${message}`);
+							}
+							return undefined;
+						});
 			let integrations: ConnectIntegration[];
 			try {
 				integrations = await fetchConnectIntegrations(connectUrl, credentials, templates, signal);
@@ -1023,7 +1032,7 @@ function createConnectModelFetcher(
 				throw signal.reason ?? new Error("Connect model discovery was aborted");
 			}
 			cache.replace(credentialKey, integrations, cacheGeneration);
-			return rates ? stampConnectGatewayRates(models, rates, hasGatewayRateParity) : models;
+			return rates ? stampConnectGatewayRates(models, rates, hasRateParity) : models;
 		},
 		fallbackModels: [],
 		logger,
@@ -1377,6 +1386,8 @@ export function registerConnectProvider(
 	// Workbench hands Connect attribution to the session through this variable;
 	// injectable so tests need not mutate the process environment.
 	env: NodeJS.ProcessEnv = process.env,
+	// Injectable so tests can exercise the price path before any model passes.
+	rateParity: GatewayRateParityList = GATEWAY_RATE_PARITY,
 ): void {
 	// Shared between the fetcher (writer) and the client (reader) so chat can
 	// resolve user-configured models that carry no discovery stamp; stamped
@@ -1384,7 +1395,7 @@ export function registerConnectProvider(
 	const cache = new ConnectIntegrationCache();
 	registry.registerModelFetcher(
 		"posit-connect",
-		createConnectModelFetcher("posit-connect", logger, cache, callbacks),
+		createConnectModelFetcher("posit-connect", logger, cache, callbacks, rateParity),
 	);
 	registry.registerClientFactory(
 		"posit-connect",
