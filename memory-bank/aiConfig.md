@@ -720,8 +720,10 @@ Per-provider cases:
   shared GPT-6 profile; only bare and dated IDs with a published AWS card
   carry its limits (Astra, 6.1 Terra, 6.2 Sol, and 6.2 Astra: 1.05M/128K; 6.1 Sol: 1M/131,072),
   and other GPT-6 IDs (including a new release whose card isn't published yet,
-  such as GPT-6.3 Astra) get a conservative 1M window with unknown output;
-  add a `GPT6_PUBLISHED_LIMITS` row only from an AWS model card.
+  such as GPT-6.3 Astra) get `GPT6_UNPUBLISHED_LIMITS`: 1M/128K, the smallest
+  window and output ceiling on any published card. Without an output fact the
+  host would send its generic 16,384, which high-effort reasoning can exhaust.
+  Add a `GPT6_PUBLISHED_LIMITS` row only from an AWS model card.
 - `openai` → the OpenAI table, with `maxInputTokens` re-derived via
   `openaiMaxInputTokens()` (context window minus reserved output budget) —
   the table itself doesn't set it. GPT-5.6 Sol/Terra/Luna/bare/snapshot IDs

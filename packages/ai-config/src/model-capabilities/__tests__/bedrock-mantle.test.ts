@@ -93,10 +93,12 @@ describe("Bedrock Mantle capability rules", () => {
 		},
 	);
 
-	it("defaults unknown future GPT-6 IDs to the 1M family window", () => {
-		const capabilities = getBedrockMantleModelCapabilities("openai.gpt-6.1");
-		expect(capabilities?.maxContextLength).toBe(1_000_000);
-		expect(capabilities?.maxOutputTokens).toBeUndefined();
+	it("defaults unknown future GPT-6 IDs to the smallest published GPT-6 limits", () => {
+		for (const id of ["openai.gpt-6.1", "openai.gpt-6.3-astra"]) {
+			const capabilities = getBedrockMantleModelCapabilities(id);
+			expect(capabilities?.maxContextLength).toBe(1_000_000);
+			expect(capabilities?.maxOutputTokens).toBe(128_000);
+		}
 	});
 
 	it.each(["openai.gpt-6.1-sol", "openai.gpt-6.1-sol-2026-09-29"])(
@@ -132,13 +134,11 @@ describe("Bedrock Mantle capability rules", () => {
 		const capabilities = getBedrockMantleModelCapabilities("openai.gpt-6-astra-preview");
 		expect(capabilities?.thinkingEffortLevels).toEqual(["low", "medium", "high", "xhigh", "max"]);
 		expect(capabilities?.maxContextLength).toBe(1_000_000);
-		expect(capabilities?.maxOutputTokens).toBeUndefined();
 	});
 
 	it("keeps GPT-6.1 Terra's published limits off other suffixes", () => {
 		const capabilities = getBedrockMantleModelCapabilities("openai.gpt-6.1-terra-preview");
 		expect(capabilities?.maxContextLength).toBe(1_000_000);
-		expect(capabilities?.maxOutputTokens).toBeUndefined();
 	});
 
 	it.each([
