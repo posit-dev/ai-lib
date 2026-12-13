@@ -1,0 +1,587 @@
+/*---------------------------------------------------------------------------------------------
+ *  Copyright (C) 2026 Posit Software, PBC. All rights reserved.
+ *--------------------------------------------------------------------------------------------*/
+
+/**
+ * Wire regressions for `toolLedger` on the Claude transports: tool additions
+ * and withdrawals render as mid-conversation tool changes at their original
+ * positions while every earlier declaration keeps its place, so a later
+ * request only extends an earlier one. Bodies are read raw from `fetch`.
+ *
+ * Golden bodies pin each transport's rendering against its
+ * `renderingRevision`. Regenerate them with
+ * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`.
+ */
+
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import type { ModelMessage } from "ai";
+import { jsonSchema } from "ai";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const { resolveBedrockTransport } = vi.hoisted(() => ({
+	resolveBedrockTransport: vi.fn(async () => ({
+		useFipsEndpoint: false,
+		runtimeBaseUrl: "https://bedrock-runtime.us-east-2.amazonaws.com",
+		mantleEnabled: true,
+	})),
+}));
+
+// No AWS configured endpoint, whatever the ambient environment holds.
+vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+	resolveBedrockTransport,
+	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
+}));
+
+import {
+	createRawFetchCapture,
+	type RawFetchCapture,
+} from "../../../tests/helpers/raw-fetch-capture";
+import type { AiToolWithJsonSchema, CancellationToken, Logger } from "../../types";
+import { canPlaceToolChanges } from "../anthropic-tool-projection";
+import { AnthropicClient } from "../AnthropicClient";
+import { BedrockClient } from "../BedrockClient";
+import { GoogleVertexClient } from "../GoogleVertexClient";
+import type { ModelClient, ModelClientChatParams, ToolLedger } from "../ModelClient";
+import { PositAiClient } from "../PositAiClient";
+import { type ClaudeTransport, renderingRevision } from "../rendering-revision";
+import { SnowflakeClient } from "../SnowflakeClient";
+
+const cancellationToken: CancellationToken = {
+	isCancellationRequested: false,
+	onCancellationRequested: () => ({ dispose() {} }),
+};
+
+const logger: Logger = {
+	info: () => {},
+	warn: () => {},
+	error: () => {},
+	debug: () => {},
+	trace: () => {},
+};
+
+const TOOL_CHANGE_BETAS = [
+	"mid-conversation-system-2026-04-07",
+	"mid-conversation-tool-changes-2026-07-01",
+];
+
+function functionTool(description: string): AiToolWithJsonSchema {
+	return {
+		description,
+		inputSchema: jsonSchema({
+			type: "object",
+			properties: { target: { type: "string" } },
+			required: ["target"],
+		}),
+	};
+}
+
+const read = functionTool("Read a file");
+const write = functionTool("Write a file");
+const queryDb = functionTool("Query the database");
+
+/** A conversation the turns below take growing prefixes of. */
+const conversation: ModelMessage[] = [
+	{ role: "user", content: "List the files" },
+	{
+		role: "assistant",
+		content: [
+			{ type: "text", text: "Reading." },
+			{ type: "tool-call", toolCallId: "toolu_01", toolName: "read", input: { target: "." } },
+		],
+	},
+	{
+		role: "tool",
+		content: [
+			{
+				type: "tool-result",
+				toolCallId: "toolu_01",
+				toolName: "read",
+				output: { type: "text", value: "data.csv" },
+			},
+		],
+	},
+	{ role: "assistant", content: "One file: data.csv." },
+	{ role: "user", content: "Connect the database" },
+	{ role: "assistant", content: "Connected." },
+	{ role: "user", content: "Query it" },
+	{ role: "assistant", content: "Done." },
+	{ role: "user", content: "Thanks" },
+];
+
+/** Baseline `read` and `write`, then `query_db` added before message 5 and `write` withdrawn before 7. */
+const declared: ToolLedger["declared"] = [
+	{ name: "read", tool: read, baseline: true },
+	{ name: "write", tool: write, baseline: true },
+	{ name: "query_db", tool: queryDb, baseline: false },
+];
+const addQueryDb = { messageIndex: 5, add: ["query_db"], remove: [] };
+const removeWrite = { messageIndex: 7, add: [], remove: ["write"] };
+
+function successfulAnthropicStreamResponse(): Response {
+	const events = [
+		{
+			type: "message_start",
+			message: {
+				id: "msg_test",
+				model: "claude-haiku-5-5",
+				role: "assistant",
+				content: [],
+				stop_reason: null,
+				stop_sequence: null,
+				usage: { input_tokens: 1, output_tokens: 0 },
+			},
+		},
+		{
+			type: "message_delta",
+			delta: { stop_reason: "end_turn", stop_sequence: null },
+			usage: { output_tokens: 0 },
+		},
+		{ type: "message_stop" },
+	];
+	const body = events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+	return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
+}
+
+interface ClaudeRoute {
+	transport: ClaudeTransport;
+	model: string;
+	client: () => ModelClient;
+}
+
+const routes: ClaudeRoute[] = [
+	{
+		transport: "anthropic",
+		model: "claude-haiku-5-5",
+		client: () => new AnthropicClient({ apiKey: "sk-ant-test" }),
+	},
+	{
+		transport: "bedrock",
+		model: "us.anthropic.claude-haiku-5-5",
+		client: () =>
+			new BedrockClient({
+				region: "us-east-2",
+				accessKeyId: "AKIDEXAMPLE",
+				secretAccessKey: "secret",
+			}),
+	},
+	{
+		transport: "google-vertex",
+		model: "claude-haiku-5-5",
+		client: () =>
+			new GoogleVertexClient(
+				{
+					project: "test-project",
+					location: "us-central1",
+					credentialSource: { kind: "brokered", accessToken: "test-token" },
+				},
+				logger,
+			),
+	},
+	{
+		transport: "positai",
+		model: "claude-haiku-5-5",
+		client: () => new PositAiClient("token", "https://api.posit.example", "test-agent", logger),
+	},
+	{
+		transport: "snowflake-cortex",
+		model: "claude-haiku-5-5",
+		client: () =>
+			new SnowflakeClient("token", "https://acct.snowflakecomputing.com/api/v2/cortex", "bearer"),
+	},
+];
+
+const anthropicRoute = routes[0];
+
+/** One request exactly as it reached `fetch`. */
+interface WireRequest {
+	/** The raw body string. */
+	raw: string;
+	body: Record<string, unknown>;
+	/** The raw `anthropic-beta` header, or `null`. */
+	anthropicBeta: string | null;
+}
+
+let fetchCapture: RawFetchCapture;
+
+beforeEach(() => {
+	fetchCapture = createRawFetchCapture(async () => successfulAnthropicStreamResponse());
+	vi.stubGlobal("fetch", fetchCapture.mock);
+});
+
+afterEach(() => {
+	vi.unstubAllGlobals();
+});
+
+type RequestParams = Omit<ModelClientChatParams, "model" | "cancellationToken">;
+
+/** Send requests in order on one route and return each as it reached `fetch`. */
+async function send(route: ClaudeRoute, ...requests: RequestParams[]): Promise<WireRequest[]> {
+	const client = route.client();
+	for (const request of requests) {
+		const stream = await client.chat({
+			model: route.model,
+			maxOutputTokens: 1024,
+			systemPrompt: "You are helpful.",
+			cancellationToken,
+			...request,
+		});
+		for await (const _part of stream) {
+			// Drain the successful mocked event stream.
+		}
+	}
+	return fetchCapture.calls.map(([, init]) => {
+		const raw = String(init?.body);
+		return {
+			raw,
+			body: JSON.parse(raw),
+			anthropicBeta: new Headers(init?.headers).get("anthropic-beta"),
+		};
+	});
+}
+
+/** Betas from the header and, on Bedrock, the body's `anthropic_beta`. */
+function betasOf(request: WireRequest): string[] {
+	const fromBody = request.body.anthropic_beta;
+	const header = request.anthropicBeta ? request.anthropicBeta.split(",") : [];
+	return [...new Set([...header, ...(Array.isArray(fromBody) ? fromBody.map(String) : [])])];
+}
+
+/** The tool-change betas a request carries, sorted. */
+function toolChangeBetas(request: WireRequest): string[] {
+	return betasOf(request)
+		.filter((beta) => TOOL_CHANGE_BETAS.includes(beta))
+		.sort();
+}
+
+function arrayField(body: Record<string, unknown>, key: string): unknown[] {
+	const value = body[key];
+	if (!Array.isArray(value)) {
+		throw new Error(`body.${key} is not an array`);
+	}
+	return value;
+}
+
+function toolNames(body: Record<string, unknown>): string[] {
+	return arrayField(body, "tools").map((tool) => {
+		if (typeof tool !== "object" || tool === null || !("name" in tool)) {
+			throw new Error("tool without a name");
+		}
+		return String(tool.name);
+	});
+}
+
+function withoutMessages(body: Record<string, unknown>): Record<string, unknown> {
+	const { messages: _messages, ...rest } = body;
+	return rest;
+}
+
+/** Request N extends request N-1: same tools and settings, earlier messages unchanged. */
+function expectExtends(later: WireRequest, earlier: WireRequest): void {
+	expect(withoutMessages(later.body)).toEqual(withoutMessages(earlier.body));
+	const earlierMessages = arrayField(earlier.body, "messages");
+	expect(arrayField(later.body, "messages").slice(0, earlierMessages.length)).toEqual(
+		earlierMessages,
+	);
+}
+
+const firstTurn: RequestParams = {
+	messages: conversation.slice(0, 5),
+	tools: { read, write, query_db: queryDb },
+	toolLedger: { declared, changes: [addQueryDb] },
+};
+const secondTurn: RequestParams = {
+	messages: conversation.slice(0, 7),
+	tools: { read, query_db: queryDb },
+	toolLedger: { declared, changes: [addQueryDb, removeWrite] },
+};
+const thirdTurn: RequestParams = {
+	messages: conversation.slice(0, 9),
+	tools: { read, query_db: queryDb },
+	toolLedger: { declared, changes: [addQueryDb, removeWrite] },
+};
+
+describe("Claude tool changes on the wire", () => {
+	it("sends a request without a ledger as before (byte-identical golden)", async () => {
+		const [request] = await send(anthropicRoute, {
+			messages: secondTurn.messages,
+			tools: secondTurn.tools,
+		});
+		expect(request.raw).toBe(goldenRaw("anthropic", "noLedger"));
+		expect(toolChangeBetas(request)).toEqual([]);
+	});
+
+	it("keeps every earlier position over add, remove and an unchanged turn", async () => {
+		const [first, second, third] = await send(anthropicRoute, firstTurn, secondTurn, thirdTurn);
+
+		// Every declaration stays in `tools`, the addition deferred.
+		expect(toolNames(first.body)).toEqual(["read", "write", "query_db"]);
+		expect(arrayField(first.body, "tools")[2]).toMatchObject({ defer_loading: true });
+		expect(arrayField(first.body, "tools")[0]).not.toHaveProperty("defer_loading");
+
+		// Each change sits at its original position.
+		expect(arrayField(first.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_addition", tool: { type: "tool_reference", name: "query_db" } }],
+		});
+		expect(arrayField(second.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "write" } }],
+		});
+
+		expectExtends(second, first);
+		expectExtends(third, second);
+		for (const request of [first, second, third]) {
+			expect(toolChangeBetas(request)).toEqual(TOOL_CHANGE_BETAS);
+		}
+	});
+
+	it("withdraws the only tool and re-offers it without a second declaration", async () => {
+		const onlyRead: ToolLedger["declared"] = [{ name: "read", tool: read, baseline: true }];
+		const removeRead = { messageIndex: 7, add: [], remove: ["read"] };
+		const reOfferRead = { messageIndex: 9, add: ["read"], remove: [] };
+		const [withRead, withoutTools, reOffered] = await send(
+			anthropicRoute,
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				toolLedger: { declared: onlyRead, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 7),
+				toolLedger: { declared: onlyRead, changes: [removeRead] },
+			},
+			{
+				messages: conversation.slice(0, 9),
+				tools: { read },
+				toolLedger: { declared: onlyRead, changes: [removeRead, reOfferRead] },
+			},
+		);
+
+		expect(toolChangeBetas(withRead)).toEqual([]);
+		expect(toolNames(withoutTools.body)).toEqual(["read"]);
+		expect(arrayField(withoutTools.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "read" } }],
+		});
+		expect(toolNames(reOffered.body)).toEqual(["read"]);
+		expect(arrayField(reOffered.body, "tools")[0]).not.toHaveProperty("defer_loading");
+		expect(arrayField(reOffered.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_addition", tool: { type: "tool_reference", name: "read" } }],
+		});
+		expectExtends(withoutTools, withRead);
+		expectExtends(reOffered, withoutTools);
+	});
+
+	it("sends a tool-free request after a re-offer with no tools, changes or betas", async () => {
+		const [, toolFree] = await send(anthropicRoute, thirdTurn, {
+			messages: conversation.slice(0, 9),
+		});
+		expect(toolFree.body).not.toHaveProperty("tools");
+		expect(
+			arrayField(toolFree.body, "messages").some((message) =>
+				typeof message === "object" && message !== null && "role" in message
+					? message.role === "system"
+					: false,
+			),
+		).toBe(false);
+		expect(betasOf(toolFree)).toEqual([]);
+	});
+
+	it("puts an MCP addition after web search and leaves earlier declarations alone", async () => {
+		const baseline: ToolLedger["declared"] = [{ name: "read", tool: read, baseline: true }];
+		const [before, after] = await send(
+			anthropicRoute,
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: { declared: baseline, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 7),
+				tools: { read, query_db: queryDb },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: [...baseline, { name: "query_db", tool: queryDb, baseline: false }],
+					changes: [{ messageIndex: 7, add: ["query_db"], remove: [] }],
+				},
+			},
+		);
+		expect(toolNames(before.body)).toEqual(["read", "web_search"]);
+		expect(toolNames(after.body)).toEqual(["read", "web_search", "query_db"]);
+		expect(arrayField(after.body, "tools")[2]).toMatchObject({ defer_loading: true });
+		expect(arrayField(after.body, "tools").slice(0, 2)).toEqual(arrayField(before.body, "tools"));
+	});
+
+	it("rejects a hosted tool named like a withdrawn declaration", async () => {
+		await expect(
+			anthropicRoute.client().chat({
+				model: anthropicRoute.model,
+				messages: conversation.slice(0, 7),
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: [{ name: "web_search", tool: read, baseline: true }],
+					changes: [{ messageIndex: 5, add: [], remove: ["web_search"] }],
+				},
+				cancellationToken,
+			}),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("rejects a ledger whose active set differs from tools, or a change it can't place", async () => {
+		const request = (params: RequestParams) =>
+			anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
+		await expect(request({ ...secondTurn, tools: { read } })).rejects.toThrow(
+			"toolLedger's active tools [read, query_db] differ from tools [read]",
+		);
+		await expect(
+			request({
+				...firstTurn,
+				toolLedger: { declared, changes: [{ ...addQueryDb, messageIndex: 4 }] },
+			}),
+		).rejects.toThrow("can't be placed on the Anthropic wire");
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("sends different bodies with web search on and off for the same ledger", async () => {
+		const [off, on] = await send(anthropicRoute, secondTurn, {
+			...secondTurn,
+			webSearchEnabled: true,
+		});
+		expect(toolNames(off.body)).toEqual(["read", "write", "query_db"]);
+		expect(toolNames(on.body)).toEqual(["read", "write", "web_search", "query_db"]);
+		expect(on.raw).not.toBe(off.raw);
+	});
+});
+
+describe("canPlaceToolChanges", () => {
+	it("accepts a change before an assistant reply and one at the end", () => {
+		expect(canPlaceToolChanges(conversation.slice(0, 7), [addQueryDb, removeWrite])).toBe(true);
+	});
+
+	it("rejects a surviving change whose following assistant reply was removed", () => {
+		const replyRemoved = conversation.slice(0, 7).filter((_, index) => index !== 5);
+		expect(canPlaceToolChanges(replyRemoved, [addQueryDb])).toBe(false);
+	});
+
+	it("rejects a change between an assistant's tool call and its result", () => {
+		const split: ModelMessage[] = [
+			conversation[0],
+			conversation[1],
+			{ role: "assistant", content: "Still reading." },
+			conversation[2],
+		];
+		expect(canPlaceToolChanges(split, [{ messageIndex: 2 }])).toBe(false);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Golden bodies per Claude transport
+// ---------------------------------------------------------------------------
+
+const GOLDEN_DIR = join(__dirname, "goldens", "anthropic-tool-changes");
+
+const GOLDEN_CASES = ["noLedger", "ledger"] as const;
+type GoldenCase = (typeof GOLDEN_CASES)[number];
+
+interface Golden {
+	renderingRevision: string;
+	requests: Record<GoldenCase, { anthropicBeta: string | null; body: unknown }>;
+}
+
+const goldenCases: Record<GoldenCase, RequestParams> = {
+	noLedger: { messages: secondTurn.messages, tools: secondTurn.tools },
+	ledger: secondTurn,
+};
+
+function goldenPath(transport: ClaudeTransport): string {
+	return join(GOLDEN_DIR, `${transport}.json`);
+}
+
+function readGolden(transport: ClaudeTransport): Golden {
+	return JSON.parse(readFileSync(goldenPath(transport), "utf8"));
+}
+
+/** A golden body as the raw string the SDK serializes (key order is preserved by JSON). */
+function goldenRaw(transport: ClaudeTransport, goldenCase: GoldenCase): string {
+	return JSON.stringify(readGolden(transport).requests[goldenCase].body);
+}
+
+/**
+ * Why captured requests don't match a transport's golden, or `undefined` when
+ * they do. A body change without a revision bump names the constant to bump.
+ */
+function goldenMismatch(
+	transport: ClaudeTransport,
+	golden: Golden,
+	revision: string,
+	captured: Record<GoldenCase, WireRequest>,
+): string | undefined {
+	const changed = GOLDEN_CASES.filter(
+		(goldenCase) =>
+			JSON.stringify(golden.requests[goldenCase].body) !== captured[goldenCase].raw ||
+			golden.requests[goldenCase].anthropicBeta !== captured[goldenCase].anthropicBeta,
+	);
+	if (changed.length > 0 && golden.renderingRevision === revision) {
+		return (
+			`The ${transport} request body changed (${changed.join(", ")}) but its rendering ` +
+			`revision is still "${revision}". Bump RENDERING_REVISIONS["${transport}"] in ` +
+			`src/model-clients/rendering-revision.ts, then regenerate the golden.`
+		);
+	}
+	if (golden.renderingRevision !== revision || changed.length > 0) {
+		return `The ${transport} golden is for revision "${golden.renderingRevision}"; regenerate it for "${revision}".`;
+	}
+	return undefined;
+}
+
+describe.each(routes)("$transport golden bodies", (route) => {
+	it("match the golden stored with its rendering revision", async () => {
+		const [noLedger, ledger] = await send(route, goldenCases.noLedger, goldenCases.ledger);
+		const captured = { noLedger, ledger };
+		const revision = renderingRevision(route.transport);
+		if (process.env.UPDATE_RENDERING_GOLDENS === "1") {
+			const golden: Golden = {
+				renderingRevision: revision,
+				requests: {
+					noLedger: { anthropicBeta: noLedger.anthropicBeta, body: noLedger.body },
+					ledger: { anthropicBeta: ledger.anthropicBeta, body: ledger.body },
+				},
+			};
+			writeFileSync(goldenPath(route.transport), `${JSON.stringify(golden, null, 2)}\n`);
+		}
+		expect(goldenMismatch(route.transport, readGolden(route.transport), revision, captured)).toBe(
+			undefined,
+		);
+		expect(toolChangeBetas(noLedger)).toEqual([]);
+		expect(toolChangeBetas(ledger)).toEqual(TOOL_CHANGE_BETAS);
+	});
+});
+
+describe("golden check", () => {
+	it("names the revision constant when a body changes under the same revision", () => {
+		const golden: Golden = {
+			renderingRevision: "anthropic-1",
+			requests: {
+				noLedger: { anthropicBeta: null, body: { a: 1 } },
+				ledger: { anthropicBeta: null, body: { a: 1 } },
+			},
+		};
+		const request = (raw: string): WireRequest => ({
+			raw,
+			body: JSON.parse(raw),
+			anthropicBeta: null,
+		});
+		expect(
+			goldenMismatch("anthropic", golden, "anthropic-1", {
+				noLedger: request('{"a":1}'),
+				ledger: request('{"a":2}'),
+			}),
+		).toContain('Bump RENDERING_REVISIONS["anthropic"] in src/model-clients/rendering-revision.ts');
+	});
+});

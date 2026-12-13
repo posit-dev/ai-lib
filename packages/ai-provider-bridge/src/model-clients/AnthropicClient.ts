@@ -21,6 +21,7 @@ import {
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
 } from "./ai-sdk-helpers";
+import { projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
@@ -110,17 +111,21 @@ export class AnthropicClient implements ModelClient {
 		});
 		const model = provider(params.model);
 
-		// Create abort controller with cleanup to prevent EventEmitter memory leaks
-		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
-
-		// Build tools - add web search if explicitly enabled per-request
-		let tools: Record<string, ai.Tool> | undefined = params.tools;
+		// Build tools - add web search if explicitly enabled per-request. Project
+		// the tool ledger first so the merge also rejects a hosted name that
+		// equals a withdrawn declaration, and before the abort subscription so a
+		// rejected request can't leak it.
+		const projection = projectAnthropicTools(params, params.webSearchEnabled ? ["web_search"] : []);
+		let tools: Record<string, ai.Tool> | undefined = projection.tools;
 		if (params.webSearchEnabled) {
 			const webSearchTool = provider.tools.webSearch_20250305({
 				maxUses: WEB_SEARCH_MAX_USES,
 			});
-			tools = mergeProviderTools(params.tools, { web_search: webSearchTool });
+			tools = mergeProviderTools(projection.tools, { web_search: webSearchTool });
 		}
+
+		// Create abort controller with cleanup to prevent EventEmitter memory leaks
+		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
 
 		const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
 			effort: params.thinkingEffort,
@@ -131,12 +136,13 @@ export class AnthropicClient implements ModelClient {
 		// Stream the response
 		const result = streamTextAnthropicWire(
 			{
-				allowSystemInMessages: params.allowSystemInMessages,
+				allowSystemInMessages: projection.allowSystemInMessages,
 				model,
-				messages: params.messages,
+				messages: projection.messages,
 				instructions: params.systemPrompt,
 				maxOutputTokens: params.maxOutputTokens, // Respect caller's value
 				tools,
+				toolOrder: projection.toolOrder,
 				toolChoice: tools ? "auto" : undefined,
 				abortSignal: abortController.signal,
 				providerOptions,

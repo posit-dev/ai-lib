@@ -33,6 +33,39 @@ export interface ChatRequestMetadata {
 	rootConversationId?: string;
 }
 
+/** One tool declaration in a {@link ToolLedger}. */
+export interface ToolLedgerDeclaration {
+	name: string;
+	tool: AiToolWithJsonSchema;
+	/** `true` for the conversation's baseline tools; `false` for later additions. */
+	baseline: boolean;
+}
+
+/**
+ * One tool-set change in a {@link ToolLedger}. It is placed before
+ * `messages[messageIndex]`, or after the last message when `messageIndex`
+ * equals `messages.length`. On Claude routes that position must be followed by
+ * an assistant message or be the end (see `canPlaceToolChanges`).
+ */
+export interface ToolLedgerChange {
+	messageIndex: number;
+	add: readonly string[];
+	remove: readonly string[];
+}
+
+/**
+ * Every tool declaration a conversation has made and every tool-set change on
+ * the request's path. `ModelClientChatParams.tools` stays the active set, so a
+ * client that ignores the ledger is still correct; Claude routes render it so
+ * earlier declarations keep their positions (see `anthropic-tool-projection.ts`).
+ */
+export interface ToolLedger {
+	/** Baseline declarations first, then additions in first-declaration order. */
+	declared: readonly ToolLedgerDeclaration[];
+	/** Every surviving change on this request, in message order. */
+	changes: readonly ToolLedgerChange[];
+}
+
 /**
  * Parameters for a chat request. Shared across all ModelClient implementations
  * so the contract is defined in one place.
@@ -48,6 +81,12 @@ export interface ModelClientChatParams {
 	maxOutputTokens?: number;
 	/** Available tools (if supported). */
 	tools?: Record<string, AiToolWithJsonSchema>;
+	/**
+	 * Declarations and changes behind `tools`, for routes that render tool-set
+	 * changes in place (Claude routes). Its active set must equal `tools`.
+	 * Other routes ignore it.
+	 */
+	toolLedger?: ToolLedger;
 	/** Cancellation token. */
 	cancellationToken: CancellationToken;
 	/** Thinking/reasoning effort level. */

@@ -31,6 +31,7 @@ import {
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
+import { projectAnthropicTools } from "./anthropic-tool-projection";
 import { buildGenerateContentOptions } from "./GeminiGenerateContentClient";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
@@ -113,10 +114,13 @@ export class GoogleVertexClient implements ModelClient {
 			);
 		}
 
+		// The Anthropic route renders the tool ledger; it has no hosted tools.
+		const projection = isAnthropic ? projectAnthropicTools(params, []) : undefined;
+
 		// Attach Google's server-side Search grounding tool when requested. Run
 		// the merge before model creation and cancellation registration so a
 		// local-tool name collision throws synchronously without leaking listeners.
-		let tools: Record<string, ai.Tool> | undefined = params.tools;
+		let tools: Record<string, ai.Tool> | undefined = projection ? projection.tools : params.tools;
 		if (params.webSearchEnabled) {
 			tools = mergeProviderTools(params.tools, {
 				google_search: vertex.tools.googleSearch({}),
@@ -141,19 +145,22 @@ export class GoogleVertexClient implements ModelClient {
 
 		// The Anthropic Messages wire validates tool_use.id against
 		// `^[a-zA-Z0-9_-]+$`; sanitize outbound IDs on that route only.
-		const messagesToSend = isAnthropic
-			? sanitizeToolCallIdsForAnthropic(params.messages, this.logger)
+		const messagesToSend = projection
+			? sanitizeToolCallIdsForAnthropic(projection.messages, this.logger)
 			: params.messages;
 
 		// Stream the response
 		const result = streamText({
-			allowSystemInMessages: params.allowSystemInMessages,
+			allowSystemInMessages: projection
+				? projection.allowSystemInMessages
+				: params.allowSystemInMessages,
 			model,
 			messages: messagesToSend,
 			instructions: params.systemPrompt,
 			maxOutputTokens: params.maxOutputTokens || 4096,
 			tools,
-			toolChoice: params.tools ? "auto" : undefined,
+			toolOrder: projection?.toolOrder,
+			toolChoice: (projection ? projection.tools : params.tools) ? "auto" : undefined,
 			abortSignal: abortController.signal,
 			providerOptions,
 			headers: requestHeaders,
