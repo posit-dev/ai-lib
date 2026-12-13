@@ -262,23 +262,28 @@ signed thinking was produced against. Adding or removing a tool in `tools` break
 drops the thinking. `ModelClientChatParams.toolLedger` lets a host describe the tool history so
 Claude routes render each change in place instead:
 
-- `declared`: every tool the conversation has declared, baseline first, then additions in
-  first-declaration order. A withdrawn tool stays declared.
-- `changes`: every surviving change on the request, in message order. A change goes before
-  `messages[messageIndex]`, or at the end when `messageIndex === messages.length`.
+- `declared`: every tool the conversation has declared, as wire data (name, description, JSON
+  input schema), baseline first, then additions in first-declaration order. A withdrawn tool
+  stays declared.
+- `changes`: every surviving change on the request, in ascending `messageIndex` order. A change
+  goes before `messages[messageIndex]`, or at the end when `messageIndex === messages.length`.
 - `tools` stays the active set, so the ledger is ignorable: other routes, and clients that never
-  read it, are correct. The ledger's folded active set must equal `tools`.
+  read it, are correct. The ledger's folded active set must equal `tools` by name.
 
 `projectAnthropicTools` (`src/model-clients/anthropic-tool-projection.ts`) is the single
-renderer. It sends every declared tool (additions with `deferLoading: true`), sets `toolOrder` to
-baseline names, then hosted names (`web_search`), then additions, and inserts each change as an
-empty `role: "system"` message whose `providerOptions.anthropic.toolChanges` hold
-`tool_addition`/`tool_removal` references. The SDK adds the
-`mid-conversation-system-2026-04-07` and `mid-conversation-tool-changes-2026-07-01` betas (in the
-body's `anthropic_beta` on Bedrock). Without a ledger it returns its inputs unchanged, so bodies
-are byte-identical to before. A ledger that contradicts `tools`, or a change that
-`canPlaceToolChanges` rejects (not followed by an assistant message or the end, in the leading
-system block, or between a tool call and its result), throws before any network call.
+renderer. It sends every declared tool in its declared wording (additions with
+`deferLoading: true`), validated by the `tools` entry of the same name, so the live validator
+decides and a withdrawn tool has none. It sets `toolOrder` to baseline names, then hosted names
+(`web_search`), then additions, and inserts each change as an empty `role: "system"` message
+whose `providerOptions.anthropic.toolChanges` hold `tool_addition`/`tool_removal` references.
+The SDK adds the `mid-conversation-system-2026-04-07` and
+`mid-conversation-tool-changes-2026-07-01` betas (in the body's `anthropic_beta` on Bedrock).
+Without a ledger it returns its inputs unchanged, so bodies are byte-identical to before. It
+throws before any network call for a ledger that contradicts `tools` or lists changes out of
+message order, or for a change that `canPlaceToolChanges` rejects: not followed by an assistant
+message or the end, with no message before it, or between a tool call and its result. That check
+counts only messages the SDK surely sends (an assistant message with text or a tool call, not one
+holding only reasoning), so a doubtful position costs the host a fresh start, not a provider error.
 
 The five Claude clients (Anthropic, Bedrock `anthropic-messages`, Google Vertex Anthropic,
 Posit AI, Snowflake) call it **before** `mergeProviderTools`, so a hosted tool named like a
@@ -287,8 +292,10 @@ withdrawn declaration is rejected too. LiteLLM and the other gateways reach it t
 
 `renderingRevision(transport)` (`src/model-clients/rendering-revision.ts`) names each Claude
 transport's body rendering, for hosts that compare what the provider received. Golden bodies in
-`anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) fail on a body change
-until that transport's revision is bumped; regenerate them with `UPDATE_RENDERING_GOLDENS=1`.
+`anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) sample each
+transport's requests and fail on a body or beta change until that transport's revision is bumped.
+`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The goldens run in
+ai-lib's CI against its own lockfile, not in PA's test suite.
 
 ## Custom Headers Support
 

@@ -8,16 +8,16 @@
  * positions while every earlier declaration keeps its place, so a later
  * request only extends an earlier one. Bodies are read raw from `fetch`.
  *
- * Golden bodies pin each transport's rendering against its
+ * Golden bodies pin each transport's rendering of sampled requests against its
  * `renderingRevision`. Regenerate them with
- * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`.
+ * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`;
+ * a transport's golden is only rewritten when its revision changed.
  */
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { ModelMessage } from "ai";
-import { jsonSchema } from "ai";
+import { type JSONSchema7, jsonSchema, type ModelMessage } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { resolveBedrockTransport } = vi.hoisted(() => ({
@@ -40,11 +40,16 @@ import {
 	type RawFetchCapture,
 } from "../../../tests/helpers/raw-fetch-capture";
 import type { AiToolWithJsonSchema, CancellationToken, Logger } from "../../types";
-import { canPlaceToolChanges } from "../anthropic-tool-projection";
+import { canPlaceToolChanges, projectAnthropicTools } from "../anthropic-tool-projection";
 import { AnthropicClient } from "../AnthropicClient";
 import { BedrockClient } from "../BedrockClient";
 import { GoogleVertexClient } from "../GoogleVertexClient";
-import type { ModelClient, ModelClientChatParams, ToolLedger } from "../ModelClient";
+import type {
+	ModelClient,
+	ModelClientChatParams,
+	ToolLedger,
+	ToolLedgerDeclaration,
+} from "../ModelClient";
 import { PositAiClient } from "../PositAiClient";
 import { type ClaudeTransport, renderingRevision } from "../rendering-revision";
 import { SnowflakeClient } from "../SnowflakeClient";
@@ -67,20 +72,27 @@ const TOOL_CHANGE_BETAS = [
 	"mid-conversation-tool-changes-2026-07-01",
 ];
 
+const targetSchema: JSONSchema7 = {
+	type: "object",
+	properties: { target: { type: "string" } },
+	required: ["target"],
+};
+
 function functionTool(description: string): AiToolWithJsonSchema {
-	return {
-		description,
-		inputSchema: jsonSchema({
-			type: "object",
-			properties: { target: { type: "string" } },
-			required: ["target"],
-		}),
-	};
+	return { description, inputSchema: jsonSchema(targetSchema) };
 }
 
 const read = functionTool("Read a file");
 const write = functionTool("Write a file");
 const queryDb = functionTool("Query the database");
+
+function declare(
+	name: string,
+	tool: AiToolWithJsonSchema,
+	baseline: boolean,
+): ToolLedgerDeclaration {
+	return { name, description: tool.description ?? "", inputSchema: targetSchema, baseline };
+}
 
 /** A conversation the turns below take growing prefixes of. */
 const conversation: ModelMessage[] = [
@@ -113,9 +125,9 @@ const conversation: ModelMessage[] = [
 
 /** Baseline `read` and `write`, then `query_db` added before message 5 and `write` withdrawn before 7. */
 const declared: ToolLedger["declared"] = [
-	{ name: "read", tool: read, baseline: true },
-	{ name: "write", tool: write, baseline: true },
-	{ name: "query_db", tool: queryDb, baseline: false },
+	declare("read", read, true),
+	declare("write", write, true),
+	declare("query_db", queryDb, false),
 ];
 const addQueryDb = { messageIndex: 5, add: ["query_db"], remove: [] };
 const removeWrite = { messageIndex: 7, add: [], remove: ["write"] };
@@ -304,15 +316,6 @@ const thirdTurn: RequestParams = {
 };
 
 describe("Claude tool changes on the wire", () => {
-	it("sends a request without a ledger as before (byte-identical golden)", async () => {
-		const [request] = await send(anthropicRoute, {
-			messages: secondTurn.messages,
-			tools: secondTurn.tools,
-		});
-		expect(request.raw).toBe(goldenRaw("anthropic", "noLedger"));
-		expect(toolChangeBetas(request)).toEqual([]);
-	});
-
 	it("keeps every earlier position over add, remove and an unchanged turn", async () => {
 		const [first, second, third] = await send(anthropicRoute, firstTurn, secondTurn, thirdTurn);
 
@@ -339,7 +342,7 @@ describe("Claude tool changes on the wire", () => {
 	});
 
 	it("withdraws the only tool and re-offers it without a second declaration", async () => {
-		const onlyRead: ToolLedger["declared"] = [{ name: "read", tool: read, baseline: true }];
+		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
 		const removeRead = { messageIndex: 7, add: [], remove: ["read"] };
 		const reOfferRead = { messageIndex: 9, add: ["read"], remove: [] };
 		const [withRead, withoutTools, reOffered] = await send(
@@ -392,7 +395,7 @@ describe("Claude tool changes on the wire", () => {
 	});
 
 	it("puts an MCP addition after web search and leaves earlier declarations alone", async () => {
-		const baseline: ToolLedger["declared"] = [{ name: "read", tool: read, baseline: true }];
+		const baseline: ToolLedger["declared"] = [declare("read", read, true)];
 		const [before, after] = await send(
 			anthropicRoute,
 			{
@@ -406,7 +409,7 @@ describe("Claude tool changes on the wire", () => {
 				tools: { read, query_db: queryDb },
 				webSearchEnabled: true,
 				toolLedger: {
-					declared: [...baseline, { name: "query_db", tool: queryDb, baseline: false }],
+					declared: [...baseline, declare("query_db", queryDb, false)],
 					changes: [{ messageIndex: 7, add: ["query_db"], remove: [] }],
 				},
 			},
@@ -424,7 +427,7 @@ describe("Claude tool changes on the wire", () => {
 				messages: conversation.slice(0, 7),
 				webSearchEnabled: true,
 				toolLedger: {
-					declared: [{ name: "web_search", tool: read, baseline: true }],
+					declared: [declare("web_search", read, true)],
 					changes: [{ messageIndex: 5, add: [], remove: ["web_search"] }],
 				},
 				cancellationToken,
@@ -448,6 +451,27 @@ describe("Claude tool changes on the wire", () => {
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
+	it("rejects changes out of message order, which would render a different tool set", async () => {
+		// Folded in list order, adding then removing `query_db` agrees with `tools`;
+		// rendered in message order, the removal would come first.
+		await expect(
+			anthropicRoute.client().chat({
+				model: anthropicRoute.model,
+				cancellationToken,
+				messages: conversation.slice(0, 7),
+				tools: { read, write },
+				toolLedger: {
+					declared,
+					changes: [
+						{ messageIndex: 7, add: ["query_db"], remove: [] },
+						{ messageIndex: 5, add: [], remove: ["query_db"] },
+					],
+				},
+			}),
+		).rejects.toThrow("not in message order");
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
 	it("sends different bodies with web search on and off for the same ledger", async () => {
 		const [off, on] = await send(anthropicRoute, secondTurn, {
 			...secondTurn,
@@ -456,6 +480,28 @@ describe("Claude tool changes on the wire", () => {
 		expect(toolNames(off.body)).toEqual(["read", "write", "query_db"]);
 		expect(toolNames(on.body)).toEqual(["read", "write", "web_search", "query_db"]);
 		expect(on.raw).not.toBe(off.raw);
+	});
+});
+
+describe("projectAnthropicTools", () => {
+	it("sends the declared wording but validates with the live tool", async () => {
+		const liveRead: AiToolWithJsonSchema = {
+			description: "Read a file, reworded since",
+			inputSchema: jsonSchema(targetSchema, {
+				validate: () => ({ success: false, error: new Error("rejected by the live tool") }),
+			}),
+		};
+		const { tools } = projectAnthropicTools(
+			{ ...secondTurn, tools: { read: liveRead, query_db: queryDb } },
+			[],
+		);
+		expect(tools?.read?.description).toBe("Read a file");
+		expect(await tools?.read?.inputSchema.validate?.({ target: "." })).toEqual({
+			success: false,
+			error: new Error("rejected by the live tool"),
+		});
+		// `write` is withdrawn: declared, but nothing validates a call to it.
+		expect(tools?.write?.inputSchema.validate).toBeUndefined();
 	});
 });
 
@@ -477,6 +523,18 @@ describe("canPlaceToolChanges", () => {
 			conversation[2],
 		];
 		expect(canPlaceToolChanges(split, [{ messageIndex: 2 }])).toBe(false);
+	});
+
+	it("rejects a position whose following assistant reply the SDK drops", () => {
+		const dropped: ModelMessage[] = [
+			{ role: "assistant", content: [] },
+			// Reasoning without Anthropic replay metadata produces no block.
+			{ role: "assistant", content: [{ type: "reasoning", text: "Thinking." }] },
+		];
+		for (const reply of dropped) {
+			const messages = [conversation[0], reply, { role: "user" as const, content: "Again" }];
+			expect(canPlaceToolChanges(messages, [{ messageIndex: 1 }])).toBe(false);
+		}
 	});
 });
 
@@ -505,11 +563,6 @@ function goldenPath(transport: ClaudeTransport): string {
 
 function readGolden(transport: ClaudeTransport): Golden {
 	return JSON.parse(readFileSync(goldenPath(transport), "utf8"));
-}
-
-/** A golden body as the raw string the SDK serializes (key order is preserved by JSON). */
-function goldenRaw(transport: ClaudeTransport, goldenCase: GoldenCase): string {
-	return JSON.stringify(readGolden(transport).requests[goldenCase].body);
 }
 
 /**
@@ -545,7 +598,11 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		const [noLedger, ledger] = await send(route, goldenCases.noLedger, goldenCases.ledger);
 		const captured = { noLedger, ledger };
 		const revision = renderingRevision(route.transport);
-		if (process.env.UPDATE_RENDERING_GOLDENS === "1") {
+		// Never rewrite a golden under its own revision: a changed body must bump it.
+		const stored = existsSync(goldenPath(route.transport))
+			? readGolden(route.transport)
+			: undefined;
+		if (process.env.UPDATE_RENDERING_GOLDENS === "1" && stored?.renderingRevision !== revision) {
 			const golden: Golden = {
 				renderingRevision: revision,
 				requests: {

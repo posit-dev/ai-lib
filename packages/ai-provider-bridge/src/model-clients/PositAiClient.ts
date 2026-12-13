@@ -200,39 +200,44 @@ export class PositAiClient implements ModelClient {
 			onAgreementRequired,
 		);
 
-		// Project the tool ledger on the Claude route before the abort
-		// subscription, so a rejected ledger can't leak it.
-		const projection =
-			normalizedProtocol === "anthropic-messages"
-				? projectAnthropicTools(params, params.webSearchEnabled ? ["web_search"] : [])
-				: undefined;
-
-		// Create abort controller with cleanup to prevent EventEmitter memory leaks
-		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
-
-		if (projection !== undefined) {
-			const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
-				effort: params.thinkingEffort,
-				blockBinding: params.thinkingBlockBinding,
-				clientOptions: {},
-			});
-
+		// Build the Claude route's tools before the abort subscription, so a
+		// rejected ledger or hosted-tool collision can't leak it.
+		let claude:
+			| {
+					projection: ReturnType<typeof projectAnthropicTools>;
+					tools: Record<string, ai.Tool> | undefined;
+					model: ai.LanguageModel;
+			  }
+			| undefined;
+		if (normalizedProtocol === "anthropic-messages") {
 			// Use Anthropic provider with OAuth authentication
 			const provider = createAnthropic({
 				apiKey: this.accessToken, // Required for SDK initialization, not used in header
 				baseURL: joinPath(effectiveBaseUrl, "/anthropic/v1"),
 				fetch: authenticatedFetch,
 			});
-			const model = provider(params.model);
+			// Add web search if explicitly enabled per-request
+			const hostedTools: Record<string, ai.Tool> | undefined = params.webSearchEnabled
+				? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
+				: undefined;
+			const projection = projectAnthropicTools(params, Object.keys(hostedTools ?? {}));
+			claude = {
+				projection,
+				tools: hostedTools ? mergeProviderTools(projection.tools, hostedTools) : projection.tools,
+				model: provider(params.model),
+			};
+		}
 
-			// Build tools - add web search if explicitly enabled per-request
-			let tools: Record<string, ai.Tool> | undefined = projection.tools;
-			if (params.webSearchEnabled) {
-				const webSearchTool = provider.tools.webSearch_20250305({
-					maxUses: WEB_SEARCH_MAX_USES,
-				});
-				tools = mergeProviderTools(projection.tools, { web_search: webSearchTool });
-			}
+		// Create abort controller with cleanup to prevent EventEmitter memory leaks
+		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+
+		if (claude !== undefined) {
+			const { projection, tools, model } = claude;
+			const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
+				effort: params.thinkingEffort,
+				blockBinding: params.thinkingBlockBinding,
+				clientOptions: {},
+			});
 
 			const result = streamTextAnthropicWire(
 				{

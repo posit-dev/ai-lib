@@ -115,14 +115,13 @@ export class AnthropicClient implements ModelClient {
 		// the tool ledger first so the merge also rejects a hosted name that
 		// equals a withdrawn declaration, and before the abort subscription so a
 		// rejected request can't leak it.
-		const projection = projectAnthropicTools(params, params.webSearchEnabled ? ["web_search"] : []);
-		let tools: Record<string, ai.Tool> | undefined = projection.tools;
-		if (params.webSearchEnabled) {
-			const webSearchTool = provider.tools.webSearch_20250305({
-				maxUses: WEB_SEARCH_MAX_USES,
-			});
-			tools = mergeProviderTools(projection.tools, { web_search: webSearchTool });
-		}
+		const hostedTools: Record<string, ai.Tool> | undefined = params.webSearchEnabled
+			? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
+			: undefined;
+		const projection = projectAnthropicTools(params, Object.keys(hostedTools ?? {}));
+		const tools = hostedTools
+			? mergeProviderTools(projection.tools, hostedTools)
+			: projection.tools;
 
 		// Create abort controller with cleanup to prevent EventEmitter memory leaks
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);

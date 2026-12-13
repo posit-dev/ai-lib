@@ -11,19 +11,22 @@
  * the conversation ever declared stays in `tools` in its first-declaration
  * order, additions are declared with `defer_loading`, and each change is a
  * mid-conversation system message carrying `tool_addition`/`tool_removal`
- * references at its original position. Appending a turn then only extends
- * the earlier request.
- *
- * Pure: only `import type` from `ai`, so suites that mock `ai` still load it.
+ * references at its original position, so a tool change doesn't alter what
+ * an earlier request sent.
  */
 
-import type { ModelMessage } from "ai";
+import { jsonSchema, type ModelMessage } from "ai";
 
 import type { AiToolWithJsonSchema } from "../types";
-import type { ModelClientChatParams, ToolLedger, ToolLedgerChange } from "./ModelClient";
+import type {
+	ModelClientChatParams,
+	ToolLedger,
+	ToolLedgerChange,
+	ToolLedgerDeclaration,
+} from "./ModelClient";
 
 /** What a Claude client hands `streamText` in place of the request's own fields. */
-export interface AnthropicToolProjection {
+interface AnthropicToolProjection {
 	tools: Record<string, AiToolWithJsonSchema> | undefined;
 	/** Every tool name in wire order, or `undefined` without a ledger (insertion order). */
 	toolOrder: string[] | undefined;
@@ -49,11 +52,11 @@ function canPlaceAt(messages: readonly ModelMessage[], index: number): boolean {
 		return false;
 	}
 	const next = messages[index];
-	if (next !== undefined && next.role !== "assistant") {
+	if (next !== undefined && !(next.role === "assistant" && isSurelySent(next))) {
 		return false;
 	}
 	const before = messages.slice(0, index);
-	if (before.every((message) => message.role === "system")) {
+	if (!before.some(isSurelySent)) {
 		return false;
 	}
 	const unanswered = new Set<string>();
@@ -66,39 +69,64 @@ function canPlaceAt(messages: readonly ModelMessage[], index: number): boolean {
 			}
 		}
 	}
-	return !messages
-		.slice(index)
-		.some((message) =>
-			toolParts(message).some(
-				(part) => part.type === "tool-result" && unanswered.has(part.toolCallId),
-			),
-		);
+	for (const message of messages.slice(index)) {
+		for (const part of toolParts(message)) {
+			if (part.type === "tool-result" && unanswered.has(part.toolCallId)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/**
+ * Whether the SDK surely sends `message` as a block outside the system
+ * prompt. It drops an assistant or tool message whose parts produce no
+ * content, such as an empty reply or reasoning it can't replay, so only text,
+ * tool calls and tool results count there. Refusing a doubtful position costs
+ * the host a fresh start rather than a provider error.
+ */
+function isSurelySent(message: ModelMessage): boolean {
+	switch (message.role) {
+		case "system":
+			return false;
+		case "user":
+			return message.content.length > 0;
+		case "assistant":
+		case "tool":
+			if (typeof message.content === "string") {
+				return message.content.trim().length > 0;
+			}
+			return message.content.some(
+				(part) =>
+					part.type === "tool-call" ||
+					part.type === "tool-result" ||
+					(part.type === "text" && part.text.trim().length > 0),
+			);
+	}
 }
 
 /** Tool calls and results in a message; provider-executed results live in assistant messages. */
-function toolParts(
-	message: ModelMessage,
-): Array<{ type: "tool-call" | "tool-result"; toolCallId: string }> {
-	if (message.role !== "assistant" && message.role !== "tool") {
-		return [];
+function* toolParts(message: ModelMessage) {
+	if (
+		(message.role !== "assistant" && message.role !== "tool") ||
+		typeof message.content === "string"
+	) {
+		return;
 	}
-	if (typeof message.content === "string") {
-		return [];
-	}
-	const parts: Array<{ type: "tool-call" | "tool-result"; toolCallId: string }> = [];
 	for (const part of message.content) {
 		if (part.type === "tool-call" || part.type === "tool-result") {
-			parts.push({ type: part.type, toolCallId: part.toolCallId });
+			yield part;
 		}
 	}
-	return parts;
 }
 
 /**
  * Project the request's tools and messages for a Claude route.
  *
  * Without a ledger, returns the request's own values unchanged. With one,
- * returns every declared tool (additions with `deferLoading`), the wire order
+ * returns every declared tool in its declared wording (additions with
+ * `deferLoading`), validated by the live tool of the same name, the wire order
  * (baseline names, then `hostedToolNames`, then additions) and the messages
  * with each change inserted as a system message. Hosted tools are merged by
  * the caller afterwards, so `mergeProviderTools` also rejects a hosted name
@@ -122,7 +150,8 @@ export function projectAnthropicTools(
 			allowSystemInMessages: params.allowSystemInMessages,
 		};
 	}
-	validateLedger(ledger, params.tools ?? {});
+	const activeTools = params.tools ?? {};
+	validateLedger(ledger, activeTools);
 	const changes = ledger.changes.filter((c) => c.add.length > 0 || c.remove.length > 0);
 	if (!canPlaceToolChanges(params.messages, changes)) {
 		throw new Error(
@@ -132,8 +161,8 @@ export function projectAnthropicTools(
 	}
 
 	const tools: Record<string, AiToolWithJsonSchema> = {};
-	for (const { name, tool, baseline } of ledger.declared) {
-		tools[name] = baseline ? tool : deferred(tool);
+	for (const declaration of ledger.declared) {
+		tools[declaration.name] = wireTool(declaration, activeTools[declaration.name]);
 	}
 	const baselineNames = ledger.declared.filter((d) => d.baseline).map((d) => d.name);
 	const additionNames = ledger.declared.filter((d) => !d.baseline).map((d) => d.name);
@@ -164,13 +193,15 @@ export function projectAnthropicTools(
 	};
 }
 
-function deferred(tool: AiToolWithJsonSchema): AiToolWithJsonSchema {
+/** The declared wording, validated by the live tool, or not at all once withdrawn. */
+function wireTool(
+	declaration: ToolLedgerDeclaration,
+	live: AiToolWithJsonSchema | undefined,
+): AiToolWithJsonSchema {
 	return {
-		...tool,
-		providerOptions: {
-			...tool.providerOptions,
-			anthropic: { ...tool.providerOptions?.anthropic, deferLoading: true },
-		},
+		description: declaration.description,
+		inputSchema: jsonSchema(declaration.inputSchema, { validate: live?.inputSchema.validate }),
+		...(!declaration.baseline && { providerOptions: { anthropic: { deferLoading: true } } }),
 	};
 }
 
@@ -191,7 +222,8 @@ function toolChangeMessage(change: ToolLedgerChange): ModelMessage {
 
 /**
  * Check the ledger against itself and the active `tools`, so a contradiction
- * fails here with a clear message rather than as a provider 400.
+ * fails here with a clear message rather than as a provider 400. Changes are
+ * folded in the order they render, so the checked tool set is the sent one.
  */
 function validateLedger(
 	ledger: ToolLedger,
@@ -205,7 +237,15 @@ function validateLedger(
 		declared.add(name);
 	}
 	const active = new Set(ledger.declared.filter((d) => d.baseline).map((d) => d.name));
+	let previousIndex = -Infinity;
 	for (const change of ledger.changes) {
+		if (change.messageIndex < previousIndex) {
+			throw new Error(
+				`toolLedger's changes are not in message order (index ${change.messageIndex} ` +
+					`after ${previousIndex})`,
+			);
+		}
+		previousIndex = change.messageIndex;
 		for (const name of change.add) {
 			if (!declared.has(name) || active.has(name)) {
 				throw new Error(`toolLedger adds "${name}", which is undeclared or already active`);

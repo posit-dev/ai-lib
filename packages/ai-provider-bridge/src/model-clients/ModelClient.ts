@@ -6,7 +6,7 @@
  * ModelClient interface and shared chat params type.
  */
 
-import type { ModelMessage } from "ai";
+import type { JSONSchema7, ModelMessage } from "ai";
 
 import type { StepLogger } from "../StepLogger";
 import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart, Protocol } from "../types";
@@ -33,10 +33,15 @@ export interface ChatRequestMetadata {
 	rootConversationId?: string;
 }
 
-/** One tool declaration in a {@link ToolLedger}. */
+/**
+ * One tool declaration in a {@link ToolLedger}: the wording a request first
+ * sent for the tool. An active tool is validated by its entry in
+ * `ModelClientChatParams.tools`; a withdrawn one isn't validated.
+ */
 export interface ToolLedgerDeclaration {
 	name: string;
-	tool: AiToolWithJsonSchema;
+	description: string;
+	inputSchema: JSONSchema7;
 	/** `true` for the conversation's baseline tools; `false` for later additions. */
 	baseline: boolean;
 }
@@ -62,7 +67,7 @@ export interface ToolLedgerChange {
 export interface ToolLedger {
 	/** Baseline declarations first, then additions in first-declaration order. */
 	declared: readonly ToolLedgerDeclaration[];
-	/** Every surviving change on this request, in message order. */
+	/** Every surviving change on this request, in ascending `messageIndex` order. */
 	changes: readonly ToolLedgerChange[];
 }
 
