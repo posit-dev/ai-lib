@@ -71,24 +71,17 @@ type BedrockRoute = Extract<
 >;
 
 /**
- * The protocol a Bedrock request uses: the explicit one when set, otherwise
- * Anthropic Messages for Claude ids and Converse for everything else. Hosts
- * that describe a route before sending it use this to name the same protocol.
+ * The wire route a Bedrock request takes: the explicit protocol when set,
+ * otherwise Anthropic Messages for Claude ids and Converse for everything
+ * else. Throws for a protocol Bedrock can't send. The client resolves it once
+ * per request, so model creation and request preparation cannot pick
+ * different routes; hosts that describe a route before sending it use it to
+ * name the same protocol.
  */
-export function bedrockProtocol(protocol: string | undefined, modelId: string): Protocol {
-	return (
-		normalizeProtocol(protocol) ??
-		(isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse")
-	);
-}
-
-/**
- * The wire route a request takes ({@link bedrockProtocol}), resolved once per
- * request so model creation and request preparation cannot pick different
- * routes.
- */
-function resolveBedrockRoute(protocol: string | undefined, modelId: string): BedrockRoute {
-	const normalized = bedrockProtocol(protocol, modelId);
+export function bedrockProtocol(protocol: string | undefined, modelId: string): BedrockRoute {
+	const normalized =
+		(protocol && normalizeProtocol(protocol)) ||
+		(isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse");
 	switch (normalized) {
 		case "anthropic-messages":
 		case "bedrock-converse":
@@ -130,7 +123,7 @@ export class BedrockClient implements ModelClient {
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
-		const route = resolveBedrockRoute(params.protocol, params.model);
+		const route = bedrockProtocol(params.protocol, params.model);
 
 		// Hosted web search exists only on the Mantle Responses route (which
 		// speaks the OpenAI Responses wire shape). Reject an explicit request on

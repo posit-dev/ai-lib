@@ -46,7 +46,7 @@ vi.mock("../ai-sdk-helpers", () => ({
 import { registerBedrockProvider } from "../../providers/bedrock-provider";
 import type { ProviderRegistry } from "../../providers/ProviderRegistry";
 import type { CancellationToken } from "../../types";
-import { BedrockClient } from "../BedrockClient";
+import { BedrockClient, bedrockProtocol } from "../BedrockClient";
 import type { ModelClientChatParams } from "../ModelClient";
 
 const cancellationToken: CancellationToken = {
@@ -373,5 +373,20 @@ describe("Bedrock Mantle protocol routing", () => {
 			client.chat(params({ model: "openai.gpt-5.5", protocol: "openai-responses" })),
 		).rejects.toThrow(/openai-responses.*FIPS/);
 		expect(createBedrockMantle).not.toHaveBeenCalled();
+	});
+});
+
+describe("bedrockProtocol", () => {
+	it("picks the default route when the protocol is unset or empty", () => {
+		for (const protocol of [undefined, ""]) {
+			expect(bedrockProtocol(protocol, "us.anthropic.claude-haiku-5-5")).toBe("anthropic-messages");
+			expect(bedrockProtocol(protocol, "amazon.nova-pro-v1:0")).toBe("bedrock-converse");
+		}
+	});
+
+	it("rejects a protocol Bedrock can't send", () => {
+		expect(() => bedrockProtocol("google-generative", "amazon.nova-pro-v1:0")).toThrow(
+			"Unsupported protocol for Bedrock: google-generative",
+		);
 	});
 });
