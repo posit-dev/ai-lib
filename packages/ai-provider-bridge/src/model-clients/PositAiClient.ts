@@ -15,7 +15,6 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type * as ai from "ai";
 import { streamText } from "ai";
 
 import { streamTextAnthropicWire } from "../tool-call-ids";
@@ -23,7 +22,7 @@ import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
 } from "../tool-result-images";
-import type { LMStreamPart, Logger } from "../types";
+import type { LMStreamPart, Logger, Protocol } from "../types";
 import { normalizeProtocol } from "../types";
 import {
 	anthropicRequestOptions,
@@ -37,8 +36,8 @@ import {
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
+import { projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
 
 /**
@@ -121,6 +120,28 @@ function createAuthenticatedFetch(
 	};
 }
 
+/**
+ * The wire route a Posit AI request takes: the explicit protocol when set,
+ * otherwise Anthropic Messages for Claude models and OpenAI Chat Completions
+ * for everything else. Throws for a protocol Posit AI can't send. Hosts that
+ * describe a route before sending it use this to name the same protocol.
+ */
+export function positAiProtocol(
+	protocol: string | undefined,
+	modelId: string,
+): Extract<Protocol, "anthropic-messages" | "openai-chat"> {
+	const normalized =
+		(protocol && normalizeProtocol(protocol)) ||
+		(isClaudeModel(modelId) ? "anthropic-messages" : "openai-chat");
+	switch (normalized) {
+		case "anthropic-messages":
+		case "openai-chat":
+			return normalized;
+		default:
+			throw new Error(`Unsupported protocol for Posit AI Pass: ${normalized}`);
+	}
+}
+
 /** Maximum number of web searches per request */
 const WEB_SEARCH_MAX_USES = 5;
 
@@ -138,13 +159,7 @@ export class PositAiClient implements ModelClient {
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
-		// Normalize protocol from params or infer from model ID:
-		// Claude models use Anthropic Messages API, all others use OpenAI Chat Completions API.
-		const normalizedProtocol = params.protocol
-			? normalizeProtocol(params.protocol)
-			: isClaudeModel(params.model)
-				? "anthropic-messages"
-				: "openai-chat";
+		const route = positAiProtocol(params.protocol, params.model);
 
 		const effectiveBaseUrl = params.baseUrl ?? this.baseURL;
 
@@ -199,16 +214,7 @@ export class PositAiClient implements ModelClient {
 			onAgreementRequired,
 		);
 
-		// Create abort controller with cleanup to prevent EventEmitter memory leaks
-		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
-
-		if (normalizedProtocol === "anthropic-messages") {
-			const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
-				effort: params.thinkingEffort,
-				blockBinding: params.thinkingBlockBinding,
-				clientOptions: {},
-			});
-
+		if (route === "anthropic-messages") {
 			// Use Anthropic provider with OAuth authentication
 			const provider = createAnthropic({
 				apiKey: this.accessToken, // Required for SDK initialization, not used in header
@@ -217,23 +223,35 @@ export class PositAiClient implements ModelClient {
 			});
 			const model = provider(params.model);
 
-			// Build tools - add web search if explicitly enabled per-request
-			let tools: Record<string, ai.Tool> | undefined = params.tools;
-			if (params.webSearchEnabled) {
-				const webSearchTool = provider.tools.webSearch_20250305({
-					maxUses: WEB_SEARCH_MAX_USES,
-				});
-				tools = mergeProviderTools(params.tools, { web_search: webSearchTool });
-			}
+			// Add web search if explicitly enabled per-request. Before the abort
+			// subscription, so a rejected ledger or hosted-tool collision can't
+			// leak it.
+			const projection = projectAnthropicTools(
+				params,
+				params.webSearchEnabled
+					? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
+					: {},
+			);
+			const tools = projection.tools;
+
+			// Create abort controller with cleanup to prevent EventEmitter memory leaks
+			const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+
+			const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
+				effort: params.thinkingEffort,
+				blockBinding: params.thinkingBlockBinding,
+				clientOptions: {},
+			});
 
 			const result = streamTextAnthropicWire(
 				{
-					allowSystemInMessages: params.allowSystemInMessages,
+					allowSystemInMessages: projection.allowSystemInMessages,
 					model,
-					messages: params.messages,
+					messages: projection.messages,
 					instructions: params.systemPrompt,
 					maxOutputTokens: params.maxOutputTokens,
 					tools,
+					toolOrder: projection.toolOrder,
 					toolChoice: tools ? "auto" : undefined,
 					abortSignal: abortController.signal,
 					providerOptions,
@@ -245,7 +263,7 @@ export class PositAiClient implements ModelClient {
 			);
 
 			return convertAiSdkStreamToPlatform(result.stream, cleanup);
-		} else if (normalizedProtocol === "openai-chat") {
+		} else {
 			const thinkingFields = positAiThinkingRequestFields(
 				params.model,
 				params.thinkingEffort,
@@ -276,6 +294,9 @@ export class PositAiClient implements ModelClient {
 				);
 			}
 
+			// Create abort controller with cleanup to prevent EventEmitter memory leaks
+			const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+
 			const result = streamText({
 				allowSystemInMessages: params.allowSystemInMessages,
 				model,
@@ -290,9 +311,6 @@ export class PositAiClient implements ModelClient {
 			});
 
 			return convertAiSdkStreamToPlatform(result.stream, cleanup);
-		} else {
-			cleanup();
-			throw new Error(`Unsupported protocol for Posit AI Pass: ${normalizedProtocol}`);
 		}
 	}
 }

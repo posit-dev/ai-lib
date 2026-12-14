@@ -132,7 +132,7 @@ export {
 export { AnthropicClient } from "./model-clients/AnthropicClient";
 export type { AnthropicClientAuth } from "./model-clients/AnthropicClient";
 export { DeepSeekClient } from "./model-clients/DeepSeekClient";
-export { BedrockClient, isAnthropicModel } from "./model-clients/BedrockClient";
+export { BedrockClient, bedrockProtocol, isAnthropicModel } from "./model-clients/BedrockClient";
 export type { BedrockClientConfig } from "./model-clients/BedrockClient";
 export { GeminiClient } from "./model-clients/GeminiClient";
 export {
@@ -153,8 +153,9 @@ export { OllamaClient, ollamaThinkParam } from "./model-clients/OllamaClient";
 export { OpenAIClient } from "./model-clients/OpenAIClient";
 export type { OpenAIApiMode, OpenAIClientConfig } from "./model-clients/OpenAIClient";
 export { OpenRouterClient } from "./model-clients/OpenRouterClient";
-export { PositAiClient } from "./model-clients/PositAiClient";
+export { PositAiClient, positAiProtocol } from "./model-clients/PositAiClient";
 export { SnowflakeClient, type SnowflakeAuthScheme } from "./model-clients/SnowflakeClient";
+export { isClaudeModel } from "./utils";
 
 // AI SDK helpers
 export * from "./model-clients/ai-sdk-helpers";

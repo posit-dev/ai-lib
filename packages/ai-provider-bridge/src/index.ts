@@ -47,7 +47,16 @@ export type {
 	ChatRequestMetadata,
 	ModelClient,
 	ModelClientChatParams,
+	ToolLedger,
+	ToolLedgerChange,
+	ToolLedgerDeclaration,
 } from "./model-clients/ModelClient";
+
+// Claude rendering of tool-set changes: where a change may go, and the
+// per-transport revision of the request bodies
+export { canPlaceToolChanges } from "./model-clients/anthropic-tool-projection";
+export { renderingRevision } from "./model-clients/rendering-revision";
+export type { ClaudeTransport } from "./model-clients/rendering-revision";
 
 // AI SDK types surfaced through the bridge so consumers can use the public API
 // without importing `ai` directly: `ModelMessage` appears in ModelClient.chat's

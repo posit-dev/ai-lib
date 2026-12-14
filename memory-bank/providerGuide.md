@@ -255,6 +255,56 @@ If the provider's models support thinking/reasoning:
 
 **Reference**: See `GeminiClient.ts` for a provider with model-specific thinking budgets, or `AnthropicClient.ts` for a simpler mapping.
 
+## Tool-Set Changes on Claude Routes (`toolLedger`)
+
+Claude checks that a request's prefix (tools, system, earlier messages) matches the one earlier
+signed thinking was produced against. Adding or removing a tool in `tools` breaks that match and
+drops the thinking. `ModelClientChatParams.toolLedger` lets a host describe the tool history so
+Claude routes render each change in place instead:
+
+- `declared`: every tool the conversation has declared, as wire data (name, description, JSON
+  input schema), baseline first, then additions in first-declaration order. A withdrawn tool
+  stays declared.
+- `changes`: every surviving change on the request, in ascending `messageIndex` order. A change
+  goes before `messages[messageIndex]`, or at the end when `messageIndex === messages.length`.
+- `tools` stays the active set, so the ledger is ignorable: other routes, and clients that never
+  read it, are correct. The ledger's folded active set must equal `tools` by name.
+
+`projectAnthropicTools` (`src/model-clients/anthropic-tool-projection.ts`) is the single
+renderer. It sends every declared tool in its declared wording (additions with
+`deferLoading: true`), validated by the `tools` entry of the same name, so the live validator
+decides and a withdrawn tool has none. It sets `toolOrder` to baseline names, then hosted names
+(`web_search`), then additions, and inserts each change as an empty `role: "system"` message
+whose `providerOptions.anthropic.toolChanges` hold `tool_addition`/`tool_removal` references.
+The SDK adds the `mid-conversation-system-2026-04-07` and
+`mid-conversation-tool-changes-2026-07-01` betas (in the body's `anthropic_beta` on Bedrock).
+Without a ledger it returns its inputs unchanged, so bodies are byte-identical to before. It
+throws before any network call for a ledger that contradicts `tools` or lists changes out of
+message order, for a `tools` entry with any field besides a description and an input schema
+(`execute`, `needsApproval`, `strict`, provider options or a provider tool type would otherwise be
+dropped silently), or for a change that `canPlaceToolChanges` rejects: not right after a user turn
+(tool results count, system messages between are skipped, and an assistant turn never counts,
+even one paused on a server tool result), not followed by an assistant message or the end, or
+between a tool call and its result. That check counts only messages the SDK surely sends (an assistant message with text or a client tool call,
+not one holding only reasoning or provider-executed tool calls and results, which the SDK may have
+no block for), so a doubtful position costs the host a fresh start, not a provider error.
+
+The five Claude clients (Anthropic, Bedrock `anthropic-messages`, Google Vertex Anthropic,
+Posit AI, Snowflake) pass it their hosted tools (web search on Anthropic and Posit AI, none on the
+others), and it merges them through `mergeProviderTools`, so a hosted tool named like any
+declaration, withdrawn ones included, is rejected. Each calls it before subscribing to
+cancellation, so a rejected request leaves no listener. LiteLLM and the other gateways reach it
+through `AnthropicClient`.
+
+`renderingRevision(transport)` (`src/model-clients/rendering-revision.ts`) names each Claude
+transport's body rendering, for hosts that compare what the provider received. Golden bodies in
+`anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) sample each
+transport's requests and fail when a body or beta drifts from the golden of the current revision.
+`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The check can't
+prove a bump: a golden deleted and regenerated, or edited by hand, under the same revision passes,
+so a changed golden without a revision bump is a review finding. The goldens run in
+ai-lib's CI against its own lockfile, not in PA's test suite.
+
 ## Custom Headers Support
 
 New providers must forward the `customHeaders` field that every non-OAuth credential variant

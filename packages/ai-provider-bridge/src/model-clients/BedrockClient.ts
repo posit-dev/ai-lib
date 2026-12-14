@@ -37,6 +37,7 @@ import {
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
+import { projectAnthropicTools } from "./anthropic-tool-projection";
 import { withPrefixMismatchBehavior } from "./bedrock-block-binding-fetch";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching";
@@ -70,16 +71,17 @@ type BedrockRoute = Extract<
 >;
 
 /**
- * The wire route a request takes: the explicit protocol when set, otherwise
- * Anthropic Messages for Claude ids and Converse for everything else.
- * Resolved once per request so model creation and request preparation
- * cannot pick different routes.
+ * The wire route a Bedrock request takes: the explicit protocol when set,
+ * otherwise Anthropic Messages for Claude ids and Converse for everything
+ * else. Throws for a protocol Bedrock can't send. The client resolves it once
+ * per request, so model creation and request preparation cannot pick
+ * different routes; hosts that describe a route before sending it use it to
+ * name the same protocol.
  */
-function resolveBedrockRoute(protocol: string | undefined, modelId: string): BedrockRoute {
-	const normalized = normalizeProtocol(protocol);
-	if (!normalized) {
-		return isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse";
-	}
+export function bedrockProtocol(protocol: string | undefined, modelId: string): BedrockRoute {
+	const normalized =
+		(protocol && normalizeProtocol(protocol)) ||
+		(isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse");
 	switch (normalized) {
 		case "anthropic-messages":
 		case "bedrock-converse":
@@ -121,7 +123,7 @@ export class BedrockClient implements ModelClient {
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
-		const route = resolveBedrockRoute(params.protocol, params.model);
+		const route = bedrockProtocol(params.protocol, params.model);
 
 		// Hosted web search exists only on the Mantle Responses route (which
 		// speaks the OpenAI Responses wire shape). Reject an explicit request on
@@ -142,9 +144,15 @@ export class BedrockClient implements ModelClient {
 		// both `tools` and `toolChoice`. Compute it before any cancellation
 		// registration below: a rejected merge (provider-tool name collision)
 		// throws synchronously and must not leak the abort subscription.
-		const tools = mergeOpenAIWebSearchTool(params.tools, params.webSearchEnabled === true, {
-			externalWebAccess: params.bedrockExternalWebAccess ?? false,
-		});
+		// The Anthropic route renders the tool ledger (the guard above keeps
+		// hosted search off it).
+		const projection =
+			route === "anthropic-messages" ? projectAnthropicTools(params, {}) : undefined;
+		const tools = projection
+			? projection.tools
+			: mergeOpenAIWebSearchTool(params.tools, params.webSearchEnabled === true, {
+					externalWebAccess: params.bedrockExternalWebAccess ?? false,
+				});
 
 		const transport = await resolveBedrockTransport({
 			region: this.config.region,
@@ -199,7 +207,7 @@ export class BedrockClient implements ModelClient {
 		// Claude), so it transforms them only when the host says the model
 		// can't take them; an absent flag keeps them native.
 		const isConverse = route === "bedrock-converse";
-		let messagesToSend = params.messages;
+		let messagesToSend = projection ? projection.messages : params.messages;
 		if (
 			hasImagesInToolResults(params.messages) &&
 			(isMantleChat ||
@@ -262,7 +270,9 @@ export class BedrockClient implements ModelClient {
 
 		// Stream the response
 		const result = streamText({
-			allowSystemInMessages: params.allowSystemInMessages,
+			allowSystemInMessages: projection
+				? projection.allowSystemInMessages
+				: params.allowSystemInMessages,
 			model,
 			messages: messagesToSend,
 			instructions: params.systemPrompt,
@@ -271,6 +281,7 @@ export class BedrockClient implements ModelClient {
 			// retain it, and gpt-oss discovery supplies 16,384 explicitly.
 			maxOutputTokens: isMantleResponses ? params.maxOutputTokens : params.maxOutputTokens || 4096,
 			tools,
+			toolOrder: projection?.toolOrder,
 			toolChoice: tools ? "auto" : undefined,
 			abortSignal: abortController.signal,
 			providerOptions,

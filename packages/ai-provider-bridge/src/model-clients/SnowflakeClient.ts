@@ -30,6 +30,7 @@ import {
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 } from "./ai-sdk-helpers";
+import { projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { createOpenAICompatibleFetchMiddleware } from "./openai-compat-fetch";
 import { withRawHttpLogging } from "./raw-http-logging";
@@ -262,6 +263,9 @@ export class SnowflakeClient implements ModelClient {
 				});
 		const model = provider(params.model);
 
+		// Before the abort subscription, so a rejected ledger can't leak it.
+		const projection = projectAnthropicTools(params, {});
+
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
 
 		// Some Claude models reject the `eager_input_streaming` field on Snowflake
@@ -274,13 +278,14 @@ export class SnowflakeClient implements ModelClient {
 
 		const result = streamTextAnthropicWire(
 			{
-				allowSystemInMessages: params.allowSystemInMessages,
+				allowSystemInMessages: projection.allowSystemInMessages,
 				model,
-				messages: params.messages,
+				messages: projection.messages,
 				instructions: params.systemPrompt,
 				maxOutputTokens: params.maxOutputTokens,
-				tools: params.tools,
-				toolChoice: params.tools ? "auto" : undefined,
+				tools: projection.tools,
+				toolOrder: projection.toolOrder,
+				toolChoice: projection.tools ? "auto" : undefined,
 				abortSignal: abortController.signal,
 				providerOptions,
 				headers: requestHeaders,
