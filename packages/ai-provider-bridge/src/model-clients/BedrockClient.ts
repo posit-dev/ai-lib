@@ -71,16 +71,24 @@ type BedrockRoute = Extract<
 >;
 
 /**
- * The wire route a request takes: the explicit protocol when set, otherwise
- * Anthropic Messages for Claude ids and Converse for everything else.
- * Resolved once per request so model creation and request preparation
- * cannot pick different routes.
+ * The protocol a Bedrock request uses: the explicit one when set, otherwise
+ * Anthropic Messages for Claude ids and Converse for everything else. Hosts
+ * that describe a route before sending it use this to name the same protocol.
+ */
+export function bedrockProtocol(protocol: string | undefined, modelId: string): Protocol {
+	return (
+		normalizeProtocol(protocol) ??
+		(isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse")
+	);
+}
+
+/**
+ * The wire route a request takes ({@link bedrockProtocol}), resolved once per
+ * request so model creation and request preparation cannot pick different
+ * routes.
  */
 function resolveBedrockRoute(protocol: string | undefined, modelId: string): BedrockRoute {
-	const normalized = normalizeProtocol(protocol);
-	if (!normalized) {
-		return isAnthropicModel(modelId) ? "anthropic-messages" : "bedrock-converse";
-	}
+	const normalized = bedrockProtocol(protocol, modelId);
 	switch (normalized) {
 		case "anthropic-messages":
 		case "bedrock-converse":

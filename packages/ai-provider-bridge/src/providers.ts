@@ -132,7 +132,7 @@ export {
 export { AnthropicClient } from "./model-clients/AnthropicClient";
 export type { AnthropicClientAuth } from "./model-clients/AnthropicClient";
 export { DeepSeekClient } from "./model-clients/DeepSeekClient";
-export { BedrockClient, isAnthropicModel } from "./model-clients/BedrockClient";
+export { BedrockClient, bedrockProtocol, isAnthropicModel } from "./model-clients/BedrockClient";
 export type { BedrockClientConfig } from "./model-clients/BedrockClient";
 export { GeminiClient } from "./model-clients/GeminiClient";
 export {
