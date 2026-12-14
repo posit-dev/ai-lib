@@ -22,7 +22,7 @@ import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
 } from "../tool-result-images";
-import type { LMStreamPart, Logger } from "../types";
+import type { LMStreamPart, Logger, Protocol } from "../types";
 import { normalizeProtocol } from "../types";
 import {
 	anthropicRequestOptions,
@@ -120,6 +120,28 @@ function createAuthenticatedFetch(
 	};
 }
 
+/**
+ * The wire route a Posit AI request takes: the explicit protocol when set,
+ * otherwise Anthropic Messages for Claude models and OpenAI Chat Completions
+ * for everything else. Throws for a protocol Posit AI can't send. Hosts that
+ * describe a route before sending it use this to name the same protocol.
+ */
+export function positAiProtocol(
+	protocol: string | undefined,
+	modelId: string,
+): Extract<Protocol, "anthropic-messages" | "openai-chat"> {
+	const normalized =
+		(protocol && normalizeProtocol(protocol)) ||
+		(isClaudeModel(modelId) ? "anthropic-messages" : "openai-chat");
+	switch (normalized) {
+		case "anthropic-messages":
+		case "openai-chat":
+			return normalized;
+		default:
+			throw new Error(`Unsupported protocol for Posit AI Pass: ${normalized}`);
+	}
+}
+
 /** Maximum number of web searches per request */
 const WEB_SEARCH_MAX_USES = 5;
 
@@ -137,13 +159,7 @@ export class PositAiClient implements ModelClient {
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
-		// Normalize protocol from params or infer from model ID:
-		// Claude models use Anthropic Messages API, all others use OpenAI Chat Completions API.
-		const normalizedProtocol = params.protocol
-			? normalizeProtocol(params.protocol)
-			: isClaudeModel(params.model)
-				? "anthropic-messages"
-				: "openai-chat";
+		const route = positAiProtocol(params.protocol, params.model);
 
 		const effectiveBaseUrl = params.baseUrl ?? this.baseURL;
 
@@ -198,7 +214,7 @@ export class PositAiClient implements ModelClient {
 			onAgreementRequired,
 		);
 
-		if (normalizedProtocol === "anthropic-messages") {
+		if (route === "anthropic-messages") {
 			// Use Anthropic provider with OAuth authentication
 			const provider = createAnthropic({
 				apiKey: this.accessToken, // Required for SDK initialization, not used in header
@@ -247,7 +263,7 @@ export class PositAiClient implements ModelClient {
 			);
 
 			return convertAiSdkStreamToPlatform(result.stream, cleanup);
-		} else if (normalizedProtocol === "openai-chat") {
+		} else {
 			const thinkingFields = positAiThinkingRequestFields(
 				params.model,
 				params.thinkingEffort,
@@ -295,8 +311,6 @@ export class PositAiClient implements ModelClient {
 			});
 
 			return convertAiSdkStreamToPlatform(result.stream, cleanup);
-		} else {
-			throw new Error(`Unsupported protocol for Posit AI Pass: ${normalizedProtocol}`);
 		}
 	}
 }

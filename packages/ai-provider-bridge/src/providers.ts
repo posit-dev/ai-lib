@@ -153,7 +153,7 @@ export { OllamaClient, ollamaThinkParam } from "./model-clients/OllamaClient";
 export { OpenAIClient } from "./model-clients/OpenAIClient";
 export type { OpenAIApiMode, OpenAIClientConfig } from "./model-clients/OpenAIClient";
 export { OpenRouterClient } from "./model-clients/OpenRouterClient";
-export { PositAiClient } from "./model-clients/PositAiClient";
+export { PositAiClient, positAiProtocol } from "./model-clients/PositAiClient";
 export { SnowflakeClient, type SnowflakeAuthScheme } from "./model-clients/SnowflakeClient";
 export { isClaudeModel } from "./utils";
 
