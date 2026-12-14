@@ -15,7 +15,6 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import type * as ai from "ai";
 import { streamText } from "ai";
 
 import { streamTextAnthropicWire } from "../tool-call-ids";
@@ -39,7 +38,6 @@ import {
 } from "./ai-sdk-helpers";
 import { projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
 
 /**
@@ -200,15 +198,6 @@ export class PositAiClient implements ModelClient {
 			onAgreementRequired,
 		);
 
-		// Build the Claude route's tools before the abort subscription, so a
-		// rejected ledger or hosted-tool collision can't leak it.
-		let claude:
-			| {
-					projection: ReturnType<typeof projectAnthropicTools>;
-					tools: Record<string, ai.Tool> | undefined;
-					model: ai.LanguageModel;
-			  }
-			| undefined;
 		if (normalizedProtocol === "anthropic-messages") {
 			// Use Anthropic provider with OAuth authentication
 			const provider = createAnthropic({
@@ -216,23 +205,22 @@ export class PositAiClient implements ModelClient {
 				baseURL: joinPath(effectiveBaseUrl, "/anthropic/v1"),
 				fetch: authenticatedFetch,
 			});
-			// Add web search if explicitly enabled per-request
-			const hostedTools: Record<string, ai.Tool> | undefined = params.webSearchEnabled
-				? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
-				: undefined;
-			const projection = projectAnthropicTools(params, Object.keys(hostedTools ?? {}));
-			claude = {
-				projection,
-				tools: hostedTools ? mergeProviderTools(projection.tools, hostedTools) : projection.tools,
-				model: provider(params.model),
-			};
-		}
+			const model = provider(params.model);
 
-		// Create abort controller with cleanup to prevent EventEmitter memory leaks
-		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+			// Add web search if explicitly enabled per-request. Before the abort
+			// subscription, so a rejected ledger or hosted-tool collision can't
+			// leak it.
+			const projection = projectAnthropicTools(
+				params,
+				params.webSearchEnabled
+					? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
+					: {},
+			);
+			const tools = projection.tools;
 
-		if (claude !== undefined) {
-			const { projection, tools, model } = claude;
+			// Create abort controller with cleanup to prevent EventEmitter memory leaks
+			const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+
 			const { providerOptions, headers: requestHeaders } = anthropicRequestOptions({
 				effort: params.thinkingEffort,
 				blockBinding: params.thinkingBlockBinding,
@@ -290,6 +278,9 @@ export class PositAiClient implements ModelClient {
 				);
 			}
 
+			// Create abort controller with cleanup to prevent EventEmitter memory leaks
+			const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
+
 			const result = streamText({
 				allowSystemInMessages: params.allowSystemInMessages,
 				model,
@@ -305,7 +296,6 @@ export class PositAiClient implements ModelClient {
 
 			return convertAiSdkStreamToPlatform(result.stream, cleanup);
 		} else {
-			cleanup();
 			throw new Error(`Unsupported protocol for Posit AI Pass: ${normalizedProtocol}`);
 		}
 	}

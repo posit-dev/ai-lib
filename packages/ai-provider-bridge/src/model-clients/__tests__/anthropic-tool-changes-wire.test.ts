@@ -596,7 +596,7 @@ describe("projectAnthropicTools", () => {
 		};
 		const { tools } = projectAnthropicTools(
 			{ ...secondTurn, tools: { read: liveRead, query_db: queryDb } },
-			[],
+			{},
 		);
 		expect(tools?.read?.description).toBe("Read a file");
 		expect(await tools?.read?.inputSchema.validate?.({ target: "." })).toEqual({

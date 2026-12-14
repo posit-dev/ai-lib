@@ -290,9 +290,11 @@ not one holding only reasoning or provider-executed tool calls and results, whic
 no block for), so a doubtful position costs the host a fresh start, not a provider error.
 
 The five Claude clients (Anthropic, Bedrock `anthropic-messages`, Google Vertex Anthropic,
-Posit AI, Snowflake) call it **before** `mergeProviderTools`, so a hosted tool named like a
-withdrawn declaration is rejected too. LiteLLM and the other gateways reach it through
-`AnthropicClient`.
+Posit AI, Snowflake) pass it their hosted tools (web search on Anthropic and Posit AI, none on the
+others), and it merges them through `mergeProviderTools`, so a hosted tool named like any
+declaration, withdrawn ones included, is rejected. Each calls it before subscribing to
+cancellation, so a rejected request leaves no listener. LiteLLM and the other gateways reach it
+through `AnthropicClient`.
 
 `renderingRevision(transport)` (`src/model-clients/rendering-revision.ts`) names each Claude
 transport's body rendering, for hosts that compare what the provider received. Golden bodies in

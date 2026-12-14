@@ -15,6 +15,7 @@
  * an earlier request sent.
  */
 
+import type * as ai from "ai";
 import { jsonSchema, type ModelMessage } from "ai";
 
 import type { AiToolWithJsonSchema } from "../types";
@@ -24,10 +25,11 @@ import type {
 	ToolLedgerChange,
 	ToolLedgerDeclaration,
 } from "./ModelClient";
+import { mergeProviderTools } from "./provider-tools";
 
 /** What a Claude client hands `streamText` in place of the request's own fields. */
 interface AnthropicToolProjection {
-	tools: Record<string, AiToolWithJsonSchema> | undefined;
+	tools: Record<string, ai.Tool> | undefined;
 	/** Every tool name in wire order, or `undefined` without a ledger (insertion order). */
 	toolOrder: string[] | undefined;
 	messages: ModelMessage[];
@@ -143,27 +145,31 @@ function* toolParts(message: ModelMessage) {
 /**
  * Project the request's tools and messages for a Claude route.
  *
- * Without a ledger, returns the request's own values unchanged. With one,
- * returns every declared tool in its declared wording (additions with
- * `deferLoading`), validated by the live tool of the same name, the wire order
- * (baseline names, then `hostedToolNames`, then additions) and the messages
- * with each change inserted as a system message. Hosted tools are merged by
- * the caller afterwards, so `mergeProviderTools` also rejects a hosted name
- * that equals a withdrawn declaration.
+ * `hostedTools` are the client's provider-defined tools (such as web search),
+ * merged into the result; a hosted name that equals a request tool or any
+ * declaration, withdrawn ones included, is rejected.
  *
- * Throws when the ledger contradicts `tools` or a change can't be placed.
+ * Without a ledger, returns the request's own values, with the hosted tools
+ * merged in. With one, returns every declared tool in its declared wording
+ * (additions with `deferLoading`), validated by the live tool of the same
+ * name, plus the hosted tools; the wire order (baseline names, then hosted
+ * names, then additions); and the messages with each change inserted as a
+ * system message.
+ *
+ * Throws when the ledger contradicts `tools`, a change can't be placed or a
+ * hosted name collides.
  */
 export function projectAnthropicTools(
 	params: Pick<
 		ModelClientChatParams,
 		"tools" | "messages" | "toolLedger" | "allowSystemInMessages"
 	>,
-	hostedToolNames: readonly string[],
+	hostedTools: Record<string, ai.Tool>,
 ): AnthropicToolProjection {
 	const ledger = params.toolLedger;
 	if (ledger === undefined) {
 		return {
-			tools: params.tools,
+			tools: withHostedTools(params.tools, hostedTools),
 			toolOrder: undefined,
 			messages: params.messages,
 			allowSystemInMessages: params.allowSystemInMessages,
@@ -204,12 +210,20 @@ export function projectAnthropicTools(
 	// when the caller didn't allow them.
 	const callerSendsSystem = params.messages.some((message) => message.role === "system");
 	return {
-		tools: ledger.declared.length > 0 ? tools : undefined,
-		toolOrder: [...baselineNames, ...hostedToolNames, ...additionNames],
+		tools: withHostedTools(ledger.declared.length > 0 ? tools : undefined, hostedTools),
+		toolOrder: [...baselineNames, ...Object.keys(hostedTools), ...additionNames],
 		messages,
 		allowSystemInMessages:
 			changes.length > 0 && !callerSendsSystem ? true : params.allowSystemInMessages,
 	};
+}
+
+/** `tools` with `hostedTools` merged in, or `tools` itself when there are none. */
+function withHostedTools(
+	tools: Record<string, AiToolWithJsonSchema> | undefined,
+	hostedTools: Record<string, ai.Tool>,
+): Record<string, ai.Tool> | undefined {
+	return Object.keys(hostedTools).length > 0 ? mergeProviderTools(tools, hostedTools) : tools;
 }
 
 /** The declared wording, validated by the live tool, or not at all once withdrawn. */

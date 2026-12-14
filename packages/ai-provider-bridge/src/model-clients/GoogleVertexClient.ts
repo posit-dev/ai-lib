@@ -115,7 +115,7 @@ export class GoogleVertexClient implements ModelClient {
 		}
 
 		// The Anthropic route renders the tool ledger; it has no hosted tools.
-		const projection = isAnthropic ? projectAnthropicTools(params, []) : undefined;
+		const projection = isAnthropic ? projectAnthropicTools(params, {}) : undefined;
 
 		// Attach Google's server-side Search grounding tool when requested. Run
 		// the merge before model creation and cancellation registration so a

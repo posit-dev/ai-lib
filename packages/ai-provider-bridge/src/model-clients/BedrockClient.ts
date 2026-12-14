@@ -154,12 +154,12 @@ export class BedrockClient implements ModelClient {
 		// The Anthropic route renders the tool ledger (the guard above keeps
 		// hosted search off it).
 		const projection =
-			route === "anthropic-messages" ? projectAnthropicTools(params, []) : undefined;
-		const tools = mergeOpenAIWebSearchTool(
-			projection ? projection.tools : params.tools,
-			params.webSearchEnabled === true,
-			{ externalWebAccess: params.bedrockExternalWebAccess ?? false },
-		);
+			route === "anthropic-messages" ? projectAnthropicTools(params, {}) : undefined;
+		const tools = projection
+			? projection.tools
+			: mergeOpenAIWebSearchTool(params.tools, params.webSearchEnabled === true, {
+					externalWebAccess: params.bedrockExternalWebAccess ?? false,
+				});
 
 		const transport = await resolveBedrockTransport({
 			region: this.config.region,

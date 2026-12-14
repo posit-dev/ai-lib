@@ -264,7 +264,7 @@ export class SnowflakeClient implements ModelClient {
 		const model = provider(params.model);
 
 		// Before the abort subscription, so a rejected ledger can't leak it.
-		const projection = projectAnthropicTools(params, []);
+		const projection = projectAnthropicTools(params, {});
 
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
 

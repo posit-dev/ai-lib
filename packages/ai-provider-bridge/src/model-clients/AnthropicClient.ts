@@ -9,7 +9,6 @@
  */
 
 import { createAnthropic } from "@ai-sdk/anthropic";
-import type * as ai from "ai";
 
 import { safeSdkCustomHeaders } from "../custom-headers";
 import { streamTextAnthropicWire } from "../tool-call-ids";
@@ -23,7 +22,6 @@ import {
 } from "./ai-sdk-helpers";
 import { projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
 import { withRawHttpLogging } from "./raw-http-logging";
 
 /** Maximum number of web searches per request */
@@ -111,17 +109,16 @@ export class AnthropicClient implements ModelClient {
 		});
 		const model = provider(params.model);
 
-		// Build tools - add web search if explicitly enabled per-request. Project
-		// the tool ledger first so the merge also rejects a hosted name that
-		// equals a withdrawn declaration, and before the abort subscription so a
-		// rejected request can't leak it.
-		const hostedTools: Record<string, ai.Tool> | undefined = params.webSearchEnabled
-			? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
-			: undefined;
-		const projection = projectAnthropicTools(params, Object.keys(hostedTools ?? {}));
-		const tools = hostedTools
-			? mergeProviderTools(projection.tools, hostedTools)
-			: projection.tools;
+		// Build tools - add web search if explicitly enabled per-request. Before
+		// the abort subscription, so a rejected ledger or hosted-tool collision
+		// can't leak it.
+		const projection = projectAnthropicTools(
+			params,
+			params.webSearchEnabled
+				? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
+				: {},
+		);
+		const tools = projection.tools;
 
 		// Create abort controller with cleanup to prevent EventEmitter memory leaks
 		const { abortController, cleanup } = createAbortControllerFromToken(params.cancellationToken);
