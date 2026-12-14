@@ -89,8 +89,10 @@ export interface ModelClientChatParams {
 	tools?: Record<string, AiToolWithJsonSchema>;
 	/**
 	 * Declarations and changes behind `tools`, for routes that render tool-set
-	 * changes in place (Claude routes). Its active set must equal `tools`.
-	 * Other routes ignore it.
+	 * changes in place (Claude routes). Its active set must equal `tools`, and
+	 * each `tools` entry may carry only a description and an input schema
+	 * (Claude routes reject anything else, such as `execute`). Other routes
+	 * ignore it.
 	 */
 	toolLedger?: ToolLedger;
 	/** Cancellation token. */

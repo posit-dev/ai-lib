@@ -482,6 +482,32 @@ describe("Claude tool changes on the wire", () => {
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
+	it("rejects a live tool with fields the ledger can't render", async () => {
+		const unsupported: Record<string, AiToolWithJsonSchema> = {
+			execute: { ...read, execute: async () => "data.csv" },
+			needsApproval: { ...read, needsApproval: true },
+			strict: { ...read, strict: true },
+			type: {
+				type: "provider",
+				id: "anthropic.web_fetch",
+				args: {},
+				isProviderExecuted: true,
+				inputSchema: jsonSchema(targetSchema),
+			},
+		};
+		for (const [field, tool] of Object.entries(unsupported)) {
+			await expect(
+				anthropicRoute.client().chat({
+					model: anthropicRoute.model,
+					cancellationToken,
+					...secondTurn,
+					tools: { read: tool, query_db: queryDb },
+				}),
+			).rejects.toThrow(`toolLedger can't render "read", which has ${field}`);
+		}
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
 	it("rejects changes out of message order, which would render a different tool set", async () => {
 		// Folded in list order, adding then removing `query_db` agrees with `tools`;
 		// rendered in message order, the removal would come first.

@@ -240,14 +240,43 @@ function toolChangeMessage(change: ToolLedgerChange): ModelMessage {
 }
 
 /**
+ * The fields a live tool may carry with a ledger. The renderer sends the
+ * declared wording and keeps only the live validator, so anything else (an
+ * `execute` callback, approval, `strict`, provider options, a provider tool
+ * type) would be silently dropped.
+ */
+const LEDGERED_TOOL_FIELDS = new Set(["description", "inputSchema"]);
+
+function unsupportedFields(tool: AiToolWithJsonSchema): string[] {
+	return Object.entries(tool)
+		.filter(
+			([field, value]) =>
+				value !== undefined &&
+				!LEDGERED_TOOL_FIELDS.has(field) &&
+				!(field === "type" && value === "function"),
+		)
+		.map(([field]) => field);
+}
+
+/**
  * Check the ledger against itself and the active `tools`, so a contradiction
- * fails here with a clear message rather than as a provider 400. Changes are
- * folded in the order they render, so the checked tool set is the sent one.
+ * fails here with a clear message rather than as a provider 400 or a dropped
+ * tool field. Changes are folded in the order they render, so the checked
+ * tool set is the sent one.
  */
 function validateLedger(
 	ledger: ToolLedger,
 	activeTools: Record<string, AiToolWithJsonSchema>,
 ): void {
+	for (const [name, tool] of Object.entries(activeTools)) {
+		const unsupported = unsupportedFields(tool);
+		if (unsupported.length > 0) {
+			throw new Error(
+				`toolLedger can't render "${name}", which has ${unsupported.join(", ")}: ` +
+					"a tool sent with a ledger carries only a description and an input schema",
+			);
+		}
+	}
 	const declared = new Set<string>();
 	for (const { name } of ledger.declared) {
 		if (declared.has(name)) {
