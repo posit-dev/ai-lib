@@ -663,6 +663,22 @@ describe("projectAnthropicTools", () => {
 		// `write` is withdrawn: declared, but nothing validates a call to it.
 		expect(tools?.write?.inputSchema.validate).toBeUndefined();
 	});
+
+	it("keeps tools named like Object.prototype members", () => {
+		const names = ["constructor", "__proto__"];
+		const { tools } = projectAnthropicTools(
+			{
+				messages: conversation.slice(0, 7),
+				tools: Object.fromEntries([["__proto__", read]]),
+				toolLedger: {
+					declared: names.map((name) => declare(name, read, true)),
+					changes: [{ messageIndex: 5, add: [], remove: ["constructor"] }],
+				},
+			},
+			{},
+		);
+		expect(Object.keys(tools ?? {})).toEqual(names);
+	});
 });
 
 describe("canPlaceToolChanges", () => {

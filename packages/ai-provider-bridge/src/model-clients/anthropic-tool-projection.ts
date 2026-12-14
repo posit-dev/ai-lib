@@ -185,10 +185,17 @@ export function projectAnthropicTools(
 		);
 	}
 
-	const tools: Record<string, AiToolWithJsonSchema> = {};
-	for (const declaration of ledger.declared) {
-		tools[declaration.name] = wireTool(declaration, activeTools[declaration.name]);
-	}
+	// Own-property lookups and `fromEntries`, so names like `constructor` or
+	// `__proto__` stay ordinary keys.
+	const tools: Record<string, AiToolWithJsonSchema> = Object.fromEntries(
+		ledger.declared.map((declaration) => [
+			declaration.name,
+			wireTool(
+				declaration,
+				Object.hasOwn(activeTools, declaration.name) ? activeTools[declaration.name] : undefined,
+			),
+		]),
+	);
 	const baselineNames = ledger.declared.filter((d) => d.baseline).map((d) => d.name);
 	const additionNames = ledger.declared.filter((d) => !d.baseline).map((d) => d.name);
 
