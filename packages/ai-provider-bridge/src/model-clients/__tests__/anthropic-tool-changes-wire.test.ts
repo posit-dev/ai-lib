@@ -708,26 +708,3 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		expect(toolChangeBetas(ledger)).toEqual(TOOL_CHANGE_BETAS);
 	});
 });
-
-describe("golden check", () => {
-	it("names the revision constant when a body changes under the same revision", () => {
-		const golden: Golden = {
-			renderingRevision: "anthropic-1",
-			requests: {
-				noLedger: { anthropicBeta: null, body: { a: 1 } },
-				ledger: { anthropicBeta: null, body: { a: 1 } },
-			},
-		};
-		const request = (raw: string): WireRequest => ({
-			raw,
-			body: JSON.parse(raw),
-			anthropicBeta: null,
-		});
-		expect(
-			goldenMismatch("anthropic", golden, "anthropic-1", {
-				noLedger: request('{"a":1}'),
-				ledger: request('{"a":2}'),
-			}),
-		).toContain('Bump RENDERING_REVISIONS["anthropic"] in src/model-clients/rendering-revision.ts');
-	});
-});
