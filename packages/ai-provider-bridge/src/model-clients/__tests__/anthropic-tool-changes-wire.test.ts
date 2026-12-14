@@ -308,18 +308,24 @@ function toolNames(body: Record<string, unknown>): string[] {
 	});
 }
 
-function withoutMessages(body: Record<string, unknown>): Record<string, unknown> {
-	const { messages: _messages, ...rest } = body;
-	return rest;
+function withoutFields(
+	body: Record<string, unknown>,
+	...fields: string[]
+): Record<string, unknown> {
+	return Object.fromEntries(Object.entries(body).filter(([key]) => !fields.includes(key)));
 }
 
-/** Request N extends request N-1: same tools and settings, earlier messages unchanged. */
-function expectExtends(later: WireRequest, earlier: WireRequest): void {
-	expect(withoutMessages(later.body)).toEqual(withoutMessages(earlier.body));
+function expectEarlierMessagesKept(later: WireRequest, earlier: WireRequest): void {
 	const earlierMessages = arrayField(earlier.body, "messages");
 	expect(arrayField(later.body, "messages").slice(0, earlierMessages.length)).toEqual(
 		earlierMessages,
 	);
+}
+
+/** Request N extends request N-1: same tools and settings, earlier messages unchanged. */
+function expectExtends(later: WireRequest, earlier: WireRequest): void {
+	expect(withoutFields(later.body, "messages")).toEqual(withoutFields(earlier.body, "messages"));
+	expectEarlierMessagesKept(later, earlier);
 }
 
 const firstTurn: RequestParams = {
@@ -363,6 +369,57 @@ describe("Claude tool changes on the wire", () => {
 			expect(toolChangeBetas(request)).toEqual(TOOL_CHANGE_BETAS);
 		}
 	});
+
+	it.each(routes)(
+		"keeps signed thinking over the first addition and a withdrawal on $transport",
+		async (route) => {
+			// The first reply opens with signed thinking.
+			const signed: ModelMessage[] = [
+				conversation[0],
+				{
+					role: "assistant",
+					content: [
+						{
+							type: "reasoning",
+							text: "List before reading.",
+							providerOptions: { anthropic: { signature: "sig_listing" } },
+						},
+						{ type: "text", text: "Reading." },
+						{ type: "tool-call", toolCallId: "toolu_01", toolName: "read", input: { target: "." } },
+					],
+				},
+				...conversation.slice(2),
+			];
+			const [baseline, added, withdrawn] = await send(
+				route,
+				{
+					messages: signed.slice(0, 3),
+					tools: { read, write },
+					toolLedger: { declared: declared.filter((d) => d.baseline), changes: [] },
+				},
+				{ ...firstTurn, messages: signed.slice(0, 5) },
+				{ ...secondTurn, messages: signed.slice(0, 7) },
+			);
+
+			expect(arrayField(baseline.body, "messages")[1]).toMatchObject({
+				role: "assistant",
+				content: expect.arrayContaining([
+					{ type: "thinking", thinking: "List before reading.", signature: "sig_listing" },
+				]),
+			});
+			// The first addition only appends a deferred declaration (and its betas).
+			const baselineTools = arrayField(baseline.body, "tools");
+			expect(arrayField(added.body, "tools").slice(0, baselineTools.length)).toEqual(baselineTools);
+			expect(arrayField(added.body, "tools").slice(baselineTools.length)).toEqual([
+				expect.objectContaining({ name: "query_db", defer_loading: true }),
+			]);
+			expect(withoutFields(added.body, "messages", "tools", "anthropic_beta")).toEqual(
+				withoutFields(baseline.body, "messages", "tools", "anthropic_beta"),
+			);
+			expectEarlierMessagesKept(added, baseline);
+			expectExtends(withdrawn, added);
+		},
+	);
 
 	it("withdraws the only tool and re-offers it without a second declaration", async () => {
 		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
