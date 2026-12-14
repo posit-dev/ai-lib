@@ -155,6 +155,7 @@ export type { OpenAIApiMode, OpenAIClientConfig } from "./model-clients/OpenAICl
 export { OpenRouterClient } from "./model-clients/OpenRouterClient";
 export { PositAiClient } from "./model-clients/PositAiClient";
 export { SnowflakeClient, type SnowflakeAuthScheme } from "./model-clients/SnowflakeClient";
+export { isClaudeModel } from "./utils";
 
 // AI SDK helpers
 export * from "./model-clients/ai-sdk-helpers";
