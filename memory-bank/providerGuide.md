@@ -280,9 +280,10 @@ The SDK adds the `mid-conversation-system-2026-04-07` and
 `mid-conversation-tool-changes-2026-07-01` betas (in the body's `anthropic_beta` on Bedrock).
 Without a ledger it returns its inputs unchanged, so bodies are byte-identical to before. It
 throws before any network call for a ledger that contradicts `tools` or lists changes out of
-message order, or for a change that `canPlaceToolChanges` rejects: not followed by an assistant
-message or the end, with no message before it, or between a tool call and its result. That check
-counts only messages the SDK surely sends (an assistant message with text or a client tool call,
+message order, or for a change that `canPlaceToolChanges` rejects: not right after a user turn
+(tool results count, system messages between are skipped, and an assistant turn never counts,
+even one paused on a server tool result), not followed by an assistant message or the end, or
+between a tool call and its result. That check counts only messages the SDK surely sends (an assistant message with text or a client tool call,
 not one holding only reasoning or provider-executed tool calls and results, which the SDK may have
 no block for), so a doubtful position costs the host a fresh start, not a provider error.
 

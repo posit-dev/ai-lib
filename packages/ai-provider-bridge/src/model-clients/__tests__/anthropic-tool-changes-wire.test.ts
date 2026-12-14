@@ -471,6 +471,14 @@ describe("Claude tool changes on the wire", () => {
 				toolLedger: { declared, changes: [{ ...addQueryDb, messageIndex: 4 }] },
 			}),
 		).rejects.toThrow("can't be placed on the Anthropic wire");
+		// At the end, but after an assistant reply rather than a user turn.
+		await expect(
+			request({
+				messages: conversation.slice(0, 6),
+				tools: firstTurn.tools,
+				toolLedger: { declared, changes: [{ ...addQueryDb, messageIndex: 6 }] },
+			}),
+		).rejects.toThrow("can't be placed on the Anthropic wire");
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
@@ -577,6 +585,25 @@ describe("projectAnthropicTools", () => {
 describe("canPlaceToolChanges", () => {
 	it("accepts a change before an assistant reply and one at the end", () => {
 		expect(canPlaceToolChanges(conversation.slice(0, 7), [addQueryDb, removeWrite])).toBe(true);
+	});
+
+	it("accepts a change right after tool results, or after a system message that follows a user turn", () => {
+		expect(canPlaceToolChanges(conversation.slice(0, 3), [{ messageIndex: 3 }])).toBe(true);
+		const afterSystem: ModelMessage[] = [
+			conversation[0],
+			{ role: "system", content: "Be brief." },
+			conversation[3],
+		];
+		expect(canPlaceToolChanges(afterSystem, [{ messageIndex: 2 }])).toBe(true);
+	});
+
+	it("rejects a change between two assistant replies", () => {
+		const twoReplies: ModelMessage[] = [
+			conversation[0],
+			conversation[3],
+			{ role: "assistant", content: "Anything else?" },
+		];
+		expect(canPlaceToolChanges(twoReplies, [{ messageIndex: 2 }])).toBe(false);
 	});
 
 	it("rejects a surviving change whose following assistant reply was removed", () => {

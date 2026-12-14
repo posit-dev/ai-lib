@@ -49,8 +49,9 @@ export interface ToolLedgerDeclaration {
 /**
  * One tool-set change in a {@link ToolLedger}. It is placed before
  * `messages[messageIndex]`, or after the last message when `messageIndex`
- * equals `messages.length`. On Claude routes that position must be followed by
- * an assistant message or be the end (see `canPlaceToolChanges`).
+ * equals `messages.length`. On Claude routes that position must follow a user
+ * turn and be followed by an assistant message or be the end (see
+ * `canPlaceToolChanges`).
  */
 export interface ToolLedgerChange {
 	messageIndex: number;

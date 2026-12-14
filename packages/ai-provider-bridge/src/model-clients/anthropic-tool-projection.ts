@@ -35,10 +35,10 @@ interface AnthropicToolProjection {
 }
 
 /**
- * Whether each change's position is valid on the Anthropic wire: followed by
- * an assistant message the SDK surely sends or at the end, after at least one
- * message it surely sends (a change in the leading system block is dropped by
- * the SDK), and not between a tool call and its result.
+ * Whether each change's position is valid on the Anthropic wire: right after a
+ * user turn the SDK surely sends (tool results count; system messages between
+ * are skipped), followed by an assistant message it surely sends or at the
+ * end, and not between a tool call and its result.
  */
 export function canPlaceToolChanges(
 	messages: readonly ModelMessage[],
@@ -56,7 +56,7 @@ function canPlaceAt(messages: readonly ModelMessage[], index: number): boolean {
 		return false;
 	}
 	const before = messages.slice(0, index);
-	if (!before.some(isSurelySent)) {
+	if (!followsUserTurn(before)) {
 		return false;
 	}
 	const unanswered = new Set<string>();
@@ -77,6 +77,24 @@ function canPlaceAt(messages: readonly ModelMessage[], index: number): boolean {
 		}
 	}
 	return true;
+}
+
+/**
+ * Whether the last message before a change, past any system messages, is a
+ * user or tool message the SDK surely sends. Claude rejects a tool change
+ * after an assistant turn, even one paused on a server tool result, and
+ * whether the SDK drops an assistant message can't always be told here. A
+ * surely sent message also keeps the change out of the leading system block,
+ * whose tool changes the SDK drops.
+ */
+function followsUserTurn(before: readonly ModelMessage[]): boolean {
+	for (let index = before.length - 1; index >= 0; index--) {
+		const message = before[index];
+		if (message.role !== "system") {
+			return message.role !== "assistant" && isSurelySent(message);
+		}
+	}
+	return false;
 }
 
 /**
