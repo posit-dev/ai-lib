@@ -8,8 +8,10 @@
  * positions while every earlier declaration keeps its place, so a later
  * request only extends an earlier one. Bodies are read raw from `fetch`.
  *
- * Golden bodies pin each transport's rendering of sampled requests against its
- * `renderingRevision`. Regenerate them with
+ * Golden bodies record each transport's rendering of sampled requests under its
+ * `renderingRevision`, so rendering drift fails here. They can't prove that a
+ * changed golden came with a revision bump (a golden deleted and regenerated,
+ * or edited by hand, passes), so reviewers check that. Regenerate them with
  * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`;
  * a transport's golden is only rewritten when its revision changed.
  */
@@ -184,16 +186,20 @@ interface ClaudeRoute {
 	transport: ClaudeTransport;
 	model: string;
 	client: () => ModelClient;
+	/** Where the transport requires its betas: Bedrock reads only the body's `anthropic_beta`. */
+	betasIn: "header" | "body";
 }
 
 const routes: ClaudeRoute[] = [
 	{
 		transport: "anthropic",
+		betasIn: "header",
 		model: "claude-haiku-5-5",
 		client: () => new AnthropicClient({ apiKey: "sk-ant-test" }),
 	},
 	{
 		transport: "bedrock",
+		betasIn: "body",
 		model: "us.anthropic.claude-haiku-5-5",
 		client: () =>
 			new BedrockClient({
@@ -204,6 +210,7 @@ const routes: ClaudeRoute[] = [
 	},
 	{
 		transport: "google-vertex",
+		betasIn: "header",
 		model: "claude-haiku-5-5",
 		client: () =>
 			new GoogleVertexClient(
@@ -217,11 +224,13 @@ const routes: ClaudeRoute[] = [
 	},
 	{
 		transport: "positai",
+		betasIn: "header",
 		model: "claude-haiku-5-5",
 		client: () => new PositAiClient("token", "https://api.posit.example", "test-agent", logger),
 	},
 	{
 		transport: "snowflake-cortex",
+		betasIn: "header",
 		model: "claude-haiku-5-5",
 		client: () =>
 			new SnowflakeClient("token", "https://acct.snowflakecomputing.com/api/v2/cortex", "bearer"),
@@ -237,6 +246,8 @@ interface WireRequest {
 	body: Record<string, unknown>;
 	/** The raw `anthropic-beta` header, or `null`. */
 	anthropicBeta: string | null;
+	/** The betas where the route requires them ({@link ClaudeRoute.betasIn}). */
+	betas: string[];
 }
 
 let fetchCapture: RawFetchCapture;
@@ -269,26 +280,26 @@ async function send(route: ClaudeRoute, ...requests: RequestParams[]): Promise<W
 	}
 	return fetchCapture.calls.map(([, init]) => {
 		const raw = String(init?.body);
+		const body: Record<string, unknown> = JSON.parse(raw);
+		const anthropicBeta = new Headers(init?.headers).get("anthropic-beta");
+		const bodyBetas = body.anthropic_beta;
 		return {
 			raw,
-			body: JSON.parse(raw),
-			anthropicBeta: new Headers(init?.headers).get("anthropic-beta"),
+			body,
+			anthropicBeta,
+			betas:
+				route.betasIn === "body"
+					? Array.isArray(bodyBetas)
+						? bodyBetas.map(String)
+						: []
+					: (anthropicBeta?.split(",") ?? []),
 		};
 	});
 }
 
-/** Betas from the header and, on Bedrock, the body's `anthropic_beta`. */
-function betasOf(request: WireRequest): string[] {
-	const fromBody = request.body.anthropic_beta;
-	const header = request.anthropicBeta ? request.anthropicBeta.split(",") : [];
-	return [...new Set([...header, ...(Array.isArray(fromBody) ? fromBody.map(String) : [])])];
-}
-
-/** The tool-change betas a request carries, sorted. */
+/** The tool-change betas a request carries where its route requires them, sorted. */
 function toolChangeBetas(request: WireRequest): string[] {
-	return betasOf(request)
-		.filter((beta) => TOOL_CHANGE_BETAS.includes(beta))
-		.sort();
+	return request.betas.filter((beta) => TOOL_CHANGE_BETAS.includes(beta)).sort();
 }
 
 function arrayField(body: Record<string, unknown>, key: string): unknown[] {
@@ -471,7 +482,7 @@ describe("Claude tool changes on the wire", () => {
 					: false,
 			),
 		).toBe(false);
-		expect(betasOf(toolFree)).toEqual([]);
+		expect(toolFree.betas).toEqual([]);
 	});
 
 	it("puts an MCP addition after web search and leaves earlier declarations alone", async () => {
@@ -562,6 +573,38 @@ describe("Claude tool changes on the wire", () => {
 				}),
 			).rejects.toThrow(`toolLedger can't render "read", which has ${field}`);
 		}
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("still refuses a caller's own system message the caller didn't allow", async () => {
+		// Changes insert system messages, but that mustn't let the caller's own through.
+		const stream = await anthropicRoute.client().chat({
+			model: anthropicRoute.model,
+			cancellationToken,
+			messages: [
+				conversation[0],
+				{ role: "system", content: "Be brief." },
+				...conversation.slice(1, 7),
+			],
+			tools: secondTurn.tools,
+			toolLedger: {
+				declared,
+				changes: [
+					{ ...addQueryDb, messageIndex: 6 },
+					{ ...removeWrite, messageIndex: 8 },
+				],
+			},
+		});
+		const parts = [];
+		for await (const part of stream) {
+			parts.push(part);
+		}
+		expect(parts).toContainEqual(
+			expect.objectContaining({
+				type: "error",
+				error: expect.objectContaining({ name: "AI_InvalidPromptError" }),
+			}),
+		);
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
@@ -732,8 +775,9 @@ describe("canPlaceToolChanges", () => {
 		}
 	});
 
-	it("rejects a position whose following reply holds only provider tool parts", () => {
-		// Even a hosted tool the SDK replays today, such as web search, doesn't count.
+	it("rejects a position whose following reply holds only a hosted tool call", () => {
+		// Even a hosted tool the SDK replays today, such as web search, doesn't
+		// count. (The wire test above covers one the SDK drops.)
 		const webSearchOnlyReply: ModelMessage = {
 			role: "assistant",
 			content: [
@@ -746,10 +790,12 @@ describe("canPlaceToolChanges", () => {
 				},
 			],
 		};
-		for (const reply of [providerToolOnlyReply, webSearchOnlyReply]) {
-			const messages = [conversation[0], reply, { role: "user" as const, content: "Again" }];
-			expect(canPlaceToolChanges(messages, [{ messageIndex: 1 }])).toBe(false);
-		}
+		const messages = [
+			conversation[0],
+			webSearchOnlyReply,
+			{ role: "user" as const, content: "Again" },
+		];
+		expect(canPlaceToolChanges(messages, [{ messageIndex: 1 }])).toBe(false);
 	});
 });
 
@@ -782,7 +828,8 @@ function readGolden(transport: ClaudeTransport): Golden {
 
 /**
  * Why captured requests don't match a transport's golden, or `undefined` when
- * they do. A body change without a revision bump names the constant to bump.
+ * they do. A body that drifted from a golden of the current revision names the
+ * constant to bump.
  */
 function goldenMismatch(
 	transport: ClaudeTransport,
@@ -813,7 +860,8 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		const [noLedger, ledger] = await send(route, goldenCases.noLedger, goldenCases.ledger);
 		const captured = { noLedger, ledger };
 		const revision = renderingRevision(route.transport);
-		// Never rewrite a golden under its own revision: a changed body must bump it.
+		// Only a revision bump rewrites a golden; a golden of the current revision
+		// fails on drift. (Deleting it first would bypass this, see the header.)
 		const stored = existsSync(goldenPath(route.transport))
 			? readGolden(route.transport)
 			: undefined;

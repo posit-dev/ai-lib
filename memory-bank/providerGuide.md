@@ -299,8 +299,10 @@ through `AnthropicClient`.
 `renderingRevision(transport)` (`src/model-clients/rendering-revision.ts`) names each Claude
 transport's body rendering, for hosts that compare what the provider received. Golden bodies in
 `anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) sample each
-transport's requests and fail on a body or beta change until that transport's revision is bumped.
-`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The goldens run in
+transport's requests and fail when a body or beta drifts from the golden of the current revision.
+`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The check can't
+prove a bump: a golden deleted and regenerated, or edited by hand, under the same revision passes,
+so a changed golden without a revision bump is a review finding. The goldens run in
 ai-lib's CI against its own lockfile, not in PA's test suite.
 
 ## Custom Headers Support

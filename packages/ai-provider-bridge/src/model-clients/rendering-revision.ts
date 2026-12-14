@@ -19,9 +19,10 @@ export type ClaudeTransport =
  * Bump a transport's revision whenever the request body it sends for the same
  * chat params changes (a rendering change in this package or an SDK upgrade).
  * Hosts fold it into what they compare, so an unchanged revision promises
- * unchanged bytes for the requests the golden bodies in
- * `anthropic-tool-changes-wire.test.ts` sample; they fail on a body or beta
- * change until the revision is bumped.
+ * unchanged bytes. The golden bodies in `anthropic-tool-changes-wire.test.ts`
+ * fail when a sampled request drifts from its golden without a bump, but a
+ * golden regenerated or edited under the same revision passes, so reviewers
+ * check that a changed golden comes with a bump.
  */
 const RENDERING_REVISIONS: Record<ClaudeTransport, string> = {
 	anthropic: "anthropic-1",
