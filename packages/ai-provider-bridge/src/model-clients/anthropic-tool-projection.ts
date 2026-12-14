@@ -36,9 +36,9 @@ interface AnthropicToolProjection {
 
 /**
  * Whether each change's position is valid on the Anthropic wire: followed by
- * an assistant message or at the end, after at least one non-system message
- * (a change in the leading system block is dropped by the SDK), and not
- * between a tool call and its result.
+ * an assistant message the SDK surely sends or at the end, after at least one
+ * message it surely sends (a change in the leading system block is dropped by
+ * the SDK), and not between a tool call and its result.
  */
 export function canPlaceToolChanges(
 	messages: readonly ModelMessage[],
@@ -81,10 +81,11 @@ function canPlaceAt(messages: readonly ModelMessage[], index: number): boolean {
 
 /**
  * Whether the SDK surely sends `message` as a block outside the system
- * prompt. It drops an assistant or tool message whose parts produce no
- * content, such as an empty reply or reasoning it can't replay, so only text,
- * tool calls and tool results count there. Refusing a doubtful position costs
- * the host a fresh start rather than a provider error.
+ * prompt. It drops an assistant message whose parts produce no content, such
+ * as an empty reply, reasoning it can't replay or provider-executed tool calls
+ * and results it has no block for, so only text and client tool calls count
+ * there; a tool message counts by its tool results. Refusing a doubtful
+ * position costs the host a fresh start rather than a provider error.
  */
 function isSurelySent(message: ModelMessage): boolean {
 	switch (message.role) {
@@ -93,16 +94,16 @@ function isSurelySent(message: ModelMessage): boolean {
 		case "user":
 			return message.content.length > 0;
 		case "assistant":
-		case "tool":
 			if (typeof message.content === "string") {
 				return message.content.trim().length > 0;
 			}
 			return message.content.some(
 				(part) =>
-					part.type === "tool-call" ||
-					part.type === "tool-result" ||
+					(part.type === "tool-call" && part.providerExecuted !== true) ||
 					(part.type === "text" && part.text.trim().length > 0),
 			);
+		case "tool":
+			return message.content.some((part) => part.type === "tool-result");
 	}
 }
 

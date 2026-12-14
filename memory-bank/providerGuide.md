@@ -282,8 +282,9 @@ Without a ledger it returns its inputs unchanged, so bodies are byte-identical t
 throws before any network call for a ledger that contradicts `tools` or lists changes out of
 message order, or for a change that `canPlaceToolChanges` rejects: not followed by an assistant
 message or the end, with no message before it, or between a tool call and its result. That check
-counts only messages the SDK surely sends (an assistant message with text or a tool call, not one
-holding only reasoning), so a doubtful position costs the host a fresh start, not a provider error.
+counts only messages the SDK surely sends (an assistant message with text or a client tool call,
+not one holding only reasoning or provider-executed tool calls and results, which the SDK may have
+no block for), so a doubtful position costs the host a fresh start, not a provider error.
 
 The five Claude clients (Anthropic, Bedrock `anthropic-messages`, Google Vertex Anthropic,
 Posit AI, Snowflake) call it **before** `mergeProviderTools`, so a hosted tool named like a

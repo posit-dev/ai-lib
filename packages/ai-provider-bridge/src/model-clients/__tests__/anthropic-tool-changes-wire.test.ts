@@ -17,7 +17,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type JSONSchema7, jsonSchema, type ModelMessage } from "ai";
+import { type JSONSchema7, jsonSchema, type LogWarningsFunction, type ModelMessage } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { resolveBedrockTransport } = vi.hoisted(() => ({
@@ -131,6 +131,29 @@ const declared: ToolLedger["declared"] = [
 ];
 const addQueryDb = { messageIndex: 5, add: ["query_db"], remove: [] };
 const removeWrite = { messageIndex: 7, add: [], remove: ["write"] };
+
+/**
+ * A reply holding only a provider-executed call and its result, from a hosted
+ * tool the Anthropic SDK has no block for (here another provider's).
+ */
+const providerToolOnlyReply: ModelMessage = {
+	role: "assistant",
+	content: [
+		{
+			type: "tool-call",
+			toolCallId: "ig_01",
+			toolName: "image_generation",
+			input: { prompt: "A bar chart" },
+			providerExecuted: true,
+		},
+		{
+			type: "tool-result",
+			toolCallId: "ig_01",
+			toolName: "image_generation",
+			output: { type: "json", value: { status: "completed" } },
+		},
+	],
+};
 
 function successfulAnthropicStreamResponse(): Response {
 	const events = [
@@ -472,6 +495,52 @@ describe("Claude tool changes on the wire", () => {
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
+	it("refuses a change before a reply the SDK drops for holding only provider tool parts", async () => {
+		const messages = [
+			conversation[0],
+			providerToolOnlyReply,
+			{ role: "user" as const, content: "Again" },
+		];
+		// The SDK warns that it can't send the provider-executed call or result;
+		// collect its warnings instead of letting them reach stderr.
+		const warnings: Parameters<LogWarningsFunction>[0]["warnings"][number][] = [];
+		vi.stubGlobal("AI_SDK_LOG_WARNINGS", ((options) => {
+			warnings.push(...options.warnings);
+		}) satisfies LogWarningsFunction);
+
+		// Without a change, the reply leaves no message: one user turn follows another.
+		const [withoutChange] = await send(anthropicRoute, { messages });
+		expect(arrayField(withoutChange.body, "messages")).toEqual([
+			{ role: "user", content: [{ type: "text", text: "List the files" }] },
+			{ role: "user", content: [{ type: "text", text: "Again" }] },
+		]);
+		expect(warnings).toEqual([
+			{
+				type: "other",
+				message: "provider executed tool call for tool image_generation is not supported",
+			},
+			{
+				type: "other",
+				message: "provider executed tool result for tool image_generation is not supported",
+			},
+		]);
+
+		// A change before it would sit between two user messages, so it is refused.
+		await expect(
+			anthropicRoute.client().chat({
+				model: anthropicRoute.model,
+				cancellationToken,
+				messages,
+				tools: { read, query_db: queryDb },
+				toolLedger: {
+					declared: [declare("read", read, true), declare("query_db", queryDb, false)],
+					changes: [{ messageIndex: 1, add: ["query_db"], remove: [] }],
+				},
+			}),
+		).rejects.toThrow("can't be placed on the Anthropic wire");
+		expect(fetchCapture.calls).toHaveLength(1);
+	});
+
 	it("sends different bodies with web search on and off for the same ledger", async () => {
 		const [off, on] = await send(anthropicRoute, secondTurn, {
 			...secondTurn,
@@ -532,6 +601,26 @@ describe("canPlaceToolChanges", () => {
 			{ role: "assistant", content: [{ type: "reasoning", text: "Thinking." }] },
 		];
 		for (const reply of dropped) {
+			const messages = [conversation[0], reply, { role: "user" as const, content: "Again" }];
+			expect(canPlaceToolChanges(messages, [{ messageIndex: 1 }])).toBe(false);
+		}
+	});
+
+	it("rejects a position whose following reply holds only provider tool parts", () => {
+		// Even a hosted tool the SDK replays today, such as web search, doesn't count.
+		const webSearchOnlyReply: ModelMessage = {
+			role: "assistant",
+			content: [
+				{
+					type: "tool-call",
+					toolCallId: "srvtoolu_01",
+					toolName: "web_search",
+					input: { query: "data.csv" },
+					providerExecuted: true,
+				},
+			],
+		};
+		for (const reply of [providerToolOnlyReply, webSearchOnlyReply]) {
 			const messages = [conversation[0], reply, { role: "user" as const, content: "Again" }];
 			expect(canPlaceToolChanges(messages, [{ messageIndex: 1 }])).toBe(false);
 		}
