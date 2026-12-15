@@ -296,14 +296,29 @@ declaration, withdrawn ones included, is rejected. Each calls it before subscrib
 cancellation, so a rejected request leaves no listener. LiteLLM and the other gateways reach it
 through `AnthropicClient`.
 
-`renderingRevision(transport)` (`src/model-clients/rendering-revision.ts`) names each Claude
-transport's body rendering, for hosts that compare what the provider received. Golden bodies in
+`renderingRevision(transport, modelId)` (`src/model-clients/rendering-revision.ts`) names the
+body rendering of a Claude transport for a model, for hosts that compare what the provider
+received. Models whose `tools`, `system` or `messages` render differently get different
+revisions; models sharing one may continue each other's requests. Today only Snowflake Cortex
+depends on the model: models in `rejectsEagerInputStreaming` get
+`snowflake-cortex-1+no-eager-input-streaming`, since their tool declarations lack
+`eager_input_streaming`. (Bedrock applies the same rule, but its SDK moves the field into
+`anthropic_beta`, outside those three fields.) Golden bodies in
 `anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) sample each
 transport's requests and fail when a body or beta drifts from the golden of the current revision.
 `UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The check can't
 prove a bump: a golden deleted and regenerated, or edited by hand, under the same revision passes,
-so a changed golden without a revision bump is a review finding. The goldens run in
-ai-lib's CI against its own lockfile, not in PA's test suite.
+so a changed golden without a revision bump is a review finding.
+
+A revision guard in the same file sends a signed baseline, a first tool addition and a
+withdrawal for listed models on each transport, by wire ID, and requires byte-identical `tools`,
+`system` and `messages` for models that share a revision. Its limits: it compares only those
+three wire fields, while PA's fingerprint hashes logical request fields, so a difference
+elsewhere in the body isn't caught. The fixture sets neither effort nor thinking-block binding.
+It compares the listed models with each other on one build, so an SDK change that alters every
+suffixed model the same way passes; the manual base-revision bump rule still covers that. The
+listed models are regression evidence, not a runtime guarantee for other models. The goldens and
+the guard run in ai-lib's CI against its own lockfile, not in PA's test suite.
 
 ## Custom Headers Support
 

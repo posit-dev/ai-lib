@@ -265,6 +265,7 @@ type RequestParams = Omit<ModelClientChatParams, "model" | "cancellationToken">;
 
 /** Send requests in order on one route and return each as it reached `fetch`. */
 async function send(route: ClaudeRoute, ...requests: RequestParams[]): Promise<WireRequest[]> {
+	const firstCall = fetchCapture.calls.length;
 	const client = route.client();
 	for (const request of requests) {
 		const stream = await client.chat({
@@ -278,7 +279,7 @@ async function send(route: ClaudeRoute, ...requests: RequestParams[]): Promise<W
 			// Drain the successful mocked event stream.
 		}
 	}
-	return fetchCapture.calls.map(([, init]) => {
+	return fetchCapture.calls.slice(firstCall).map(([, init]) => {
 		const raw = String(init?.body);
 		const body: Record<string, unknown> = JSON.parse(raw);
 		const anthropicBeta = new Headers(init?.headers).get("anthropic-beta");
@@ -355,6 +356,42 @@ const thirdTurn: RequestParams = {
 	toolLedger: { declared, changes: [addQueryDb, removeWrite] },
 };
 
+/** {@link conversation} with a first reply that opens with signed thinking. */
+const signedConversation: ModelMessage[] = [
+	conversation[0],
+	{
+		role: "assistant",
+		content: [
+			{
+				type: "reasoning",
+				text: "List before reading.",
+				providerOptions: { anthropic: { signature: "sig_listing" } },
+			},
+			{ type: "text", text: "Reading." },
+			{ type: "tool-call", toolCallId: "toolu_01", toolName: "read", input: { target: "." } },
+		],
+	},
+	...conversation.slice(2),
+];
+
+/** A signed baseline, then the first addition, then a withdrawal. */
+const signedToolChanges: RequestParams[] = [
+	{
+		messages: signedConversation.slice(0, 3),
+		tools: { read, write },
+		toolLedger: { declared: declared.filter((d) => d.baseline), changes: [] },
+	},
+	{ ...firstTurn, messages: signedConversation.slice(0, 5) },
+	{ ...secondTurn, messages: signedConversation.slice(0, 7) },
+];
+
+/** The block the signed reply renders as. */
+const signedThinking = {
+	type: "thinking",
+	thinking: "List before reading.",
+	signature: "sig_listing",
+};
+
 describe("Claude tool changes on the wire", () => {
 	it("keeps every earlier position over add, remove and an unchanged turn", async () => {
 		const [first, second, third] = await send(anthropicRoute, firstTurn, secondTurn, thirdTurn);
@@ -384,39 +421,11 @@ describe("Claude tool changes on the wire", () => {
 	it.each(routes)(
 		"keeps signed thinking over the first addition and a withdrawal on $transport",
 		async (route) => {
-			// The first reply opens with signed thinking.
-			const signed: ModelMessage[] = [
-				conversation[0],
-				{
-					role: "assistant",
-					content: [
-						{
-							type: "reasoning",
-							text: "List before reading.",
-							providerOptions: { anthropic: { signature: "sig_listing" } },
-						},
-						{ type: "text", text: "Reading." },
-						{ type: "tool-call", toolCallId: "toolu_01", toolName: "read", input: { target: "." } },
-					],
-				},
-				...conversation.slice(2),
-			];
-			const [baseline, added, withdrawn] = await send(
-				route,
-				{
-					messages: signed.slice(0, 3),
-					tools: { read, write },
-					toolLedger: { declared: declared.filter((d) => d.baseline), changes: [] },
-				},
-				{ ...firstTurn, messages: signed.slice(0, 5) },
-				{ ...secondTurn, messages: signed.slice(0, 7) },
-			);
+			const [baseline, added, withdrawn] = await send(route, ...signedToolChanges);
 
 			expect(arrayField(baseline.body, "messages")[1]).toMatchObject({
 				role: "assistant",
-				content: expect.arrayContaining([
-					{ type: "thinking", thinking: "List before reading.", signature: "sig_listing" },
-				]),
+				content: expect.arrayContaining([signedThinking]),
 			});
 			// The first addition only appends a deferred declaration (and its betas).
 			const baselineTools = arrayField(baseline.body, "tools");
@@ -859,7 +868,7 @@ describe.each(routes)("$transport golden bodies", (route) => {
 	it("match the golden stored with its rendering revision", async () => {
 		const [noLedger, ledger] = await send(route, goldenCases.noLedger, goldenCases.ledger);
 		const captured = { noLedger, ledger };
-		const revision = renderingRevision(route.transport);
+		const revision = renderingRevision(route.transport, route.model);
 		// Only a revision bump rewrites a golden; a golden of the current revision
 		// fails on drift. (Deleting it first would bypass this, see the header.)
 		const stored = existsSync(goldenPath(route.transport))
@@ -880,5 +889,85 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		);
 		expect(toolChangeBetas(noLedger)).toEqual([]);
 		expect(toolChangeBetas(ledger)).toEqual(TOOL_CHANGE_BETAS);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// Rendering revisions per model
+// ---------------------------------------------------------------------------
+
+/**
+ * Claude models whose renderings are compared, by wire ID: Opus 4.1 (the
+ * legacy `claude-4` family), Sonnet 4.5 and 4.6 (Bedrock and Snowflake drop
+ * `eager_input_streaming` for 4.5), Opus 4.8 (no strict tools on Bedrock), and
+ * Haiku and Sonnet 5.5 (one family; Haiku is the golden model). The Snowflake
+ * 4.5/4.6 pair probes rendering only: it isn't evidence an account serves them.
+ */
+const bareRevisionModels = [
+	"claude-opus-4-1",
+	"claude-sonnet-4-5",
+	"claude-sonnet-4-6",
+	"claude-opus-4-8",
+	"claude-haiku-5-5",
+	"claude-sonnet-5-5",
+];
+const revisionModels: Record<ClaudeTransport, string[]> = {
+	anthropic: bareRevisionModels,
+	bedrock: [
+		"us.anthropic.claude-opus-4-1-20250805-v1:0",
+		"us.anthropic.claude-sonnet-4-5-20250929-v1:0",
+		"us.anthropic.claude-sonnet-4-6-v1",
+		"us.anthropic.claude-opus-4-8",
+		"us.anthropic.claude-haiku-5-5",
+		"us.anthropic.claude-sonnet-5-5",
+	],
+	"google-vertex": [
+		"claude-opus-4-1@20250805",
+		"claude-sonnet-4-5@20250929",
+		"claude-sonnet-4-6",
+		"claude-opus-4-8",
+		"claude-haiku-5-5",
+		"claude-sonnet-5-5",
+	],
+	positai: bareRevisionModels,
+	"snowflake-cortex": bareRevisionModels,
+};
+
+describe.each(routes)("$transport rendering revisions", (route) => {
+	it("give models that render tools, system or messages differently different revisions", async () => {
+		// Per revision, the first model seen and its fields from each request.
+		const firstByRevision = new Map<string, { model: string; fields: string[][] }>();
+		for (const model of revisionModels[route.transport]) {
+			const requests = await send({ ...route, model }, ...signedToolChanges);
+
+			// The fixture still exercises signed thinking, an addition and a withdrawal.
+			expect(requests).toHaveLength(3);
+			const [baseline, added, withdrawn] = requests;
+			expect(arrayField(baseline.body, "messages")[1]).toMatchObject({
+				content: expect.arrayContaining([signedThinking]),
+			});
+			expect(arrayField(added.body, "messages").at(-1)).toEqual({
+				role: "system",
+				content: [{ type: "tool_addition", tool: { type: "tool_reference", name: "query_db" } }],
+			});
+			expect(arrayField(withdrawn.body, "messages").at(-1)).toEqual({
+				role: "system",
+				content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "write" } }],
+			});
+
+			const fields = requests.map(({ body }) =>
+				[body.tools, body.system, body.messages].map((field) => JSON.stringify(field)),
+			);
+			const revision = renderingRevision(route.transport, model);
+			const first = firstByRevision.get(revision);
+			if (first === undefined) {
+				firstByRevision.set(revision, { model, fields });
+			} else {
+				expect(
+					fields,
+					`${model} renders differently from ${first.model} under "${revision}"`,
+				).toEqual(first.fields);
+			}
+		}
 	});
 });
