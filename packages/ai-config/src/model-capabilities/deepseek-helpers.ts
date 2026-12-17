@@ -17,15 +17,15 @@ const DEFAULT_CAPABILITIES = {
 	maxInputTokens: 1_000_000,
 	maxOutputTokens: 384_000,
 	supportsTools: true,
-	supportsImages: false,
+	supportsImages: true,
 	thinkingEffortLevels: ["off", "high", "max"],
 };
 
 const V4 = { ...DEFAULT_CAPABILITIES, family: "deepseek-v4" };
 
 const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
-	[/^deepseek-v4-pro/, { ...V4, displayName: "DeepSeek V4 Pro" }],
-	[/^deepseek-(?:v4-)?flash/, { ...V4, displayName: "DeepSeek V4.1 Flash", supportsImages: true }],
+	[/^deepseek-v4-pro/, { ...V4, displayName: "DeepSeek V4 Pro", supportsImages: false }],
+	[/^deepseek-(?:v4-)?flash/, { ...V4, displayName: "DeepSeek V4.1 Flash" }],
 ];
 
 export function getDeepSeekModelCapabilities(modelId: string): DeepSeekModelCapabilities {

@@ -162,7 +162,7 @@ describe("inferModelCapabilities", () => {
 		expect(caps.maxInputTokens).toBe(1_000_000);
 		expect(caps.maxContextLength).toBe(1_000_000);
 		expect(caps.supportsTools).toBe(true);
-		expect(caps.supportsImages).toBe(false);
+		expect(caps.supportsImages).toBe(true);
 	});
 
 	it("resolves legacy DeepSeek Flash aliases to the current model", () => {
