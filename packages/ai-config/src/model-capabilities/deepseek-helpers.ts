@@ -28,14 +28,14 @@ const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
 		},
 	],
 	[
-		/^deepseek-v4-flash/,
+		/^deepseek-(?:v4-)?flash/,
 		{
-			displayName: "DeepSeek V4 Flash",
+			displayName: "DeepSeek V4.1 Flash",
 			family: "deepseek-v4",
 			maxInputTokens: 1_000_000,
 			maxOutputTokens: 384_000,
 			supportsTools: true,
-			supportsImages: false,
+			supportsImages: true,
 			thinkingEffortLevels: THINKING_LEVELS,
 		},
 	],
@@ -68,7 +68,7 @@ const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
 const DEFAULT_CAPABILITIES: DeepSeekModelCapabilities = {
 	displayName: "",
 	family: "deepseek",
-	maxInputTokens: 128_000,
+	maxInputTokens: 1_000_000,
 	maxOutputTokens: 8_192,
 	supportsTools: true,
 	supportsImages: false,
