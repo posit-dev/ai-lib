@@ -232,7 +232,7 @@ describe("inferModelCapabilities", () => {
 			["anthropic", "claude-opus-4-8"],
 			["openai", "gpt-4o"],
 			["gemini", "gemini-2.5-pro"],
-			["deepseek", "deepseek-chat"],
+			["deepseek", "deepseek-v4-pro"],
 			["snowflake-cortex", "claude-sonnet-4-5"],
 			["snowflake-cortex", "openai-gpt-5.2"],
 			["google-vertex", "gemini-2.5-pro"],

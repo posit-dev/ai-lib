@@ -26,8 +26,6 @@ const V4 = { ...DEFAULT_CAPABILITIES, family: "deepseek-v4" };
 const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
 	[/^deepseek-v4-pro/, { ...V4, displayName: "DeepSeek V4 Pro" }],
 	[/^deepseek-(?:v4-)?flash/, { ...V4, displayName: "DeepSeek V4.1 Flash", supportsImages: true }],
-	[/^deepseek-reasoner/, { ...V4, displayName: "DeepSeek Reasoner" }],
-	[/^deepseek-chat/, { ...V4, displayName: "DeepSeek Chat" }],
 ];
 
 export function getDeepSeekModelCapabilities(modelId: string): DeepSeekModelCapabilities {
