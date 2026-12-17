@@ -190,6 +190,9 @@ in consumers. Capabilities arrive as explicit per-request chat params (`supports
 `usesExplicitPromptCaching`, …), never inferred from model IDs inside a client; absent params
 mean the provider's default behavior, so a client that ignores a capability param is correct by
 default. Clients may veto a host instruction on transport grounds (wire knowledge, not policy).
+Discovery may report prices a server states (`ModelInfo.reportedTokenRates`) as facts, like
+`capabilityFacts`, since only discovery knows each model's route; how cost is computed, what an
+unknown price means, and precedence over static tables stay in consumers.
 
 ### Platform Boundary (`ai-provider-bridge`)
 
