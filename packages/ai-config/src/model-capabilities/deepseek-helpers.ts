@@ -12,68 +12,23 @@ interface DeepSeekModelCapabilities {
 	thinkingEffortLevels?: string[];
 }
 
-const THINKING_LEVELS = ["off", "high", "max"];
-
-const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
-	[
-		/^deepseek-v4-pro/,
-		{
-			displayName: "DeepSeek V4 Pro",
-			family: "deepseek-v4",
-			maxInputTokens: 1_000_000,
-			maxOutputTokens: 384_000,
-			supportsTools: true,
-			supportsImages: false,
-			thinkingEffortLevels: THINKING_LEVELS,
-		},
-	],
-	[
-		/^deepseek-(?:v4-)?flash/,
-		{
-			displayName: "DeepSeek V4.1 Flash",
-			family: "deepseek-v4",
-			maxInputTokens: 1_000_000,
-			maxOutputTokens: 384_000,
-			supportsTools: true,
-			supportsImages: true,
-			thinkingEffortLevels: THINKING_LEVELS,
-		},
-	],
-	[
-		/^deepseek-reasoner/,
-		{
-			displayName: "DeepSeek Reasoner",
-			family: "deepseek-v4",
-			maxInputTokens: 1_000_000,
-			maxOutputTokens: 384_000,
-			supportsTools: true,
-			supportsImages: false,
-			thinkingEffortLevels: THINKING_LEVELS,
-		},
-	],
-	[
-		/^deepseek-chat/,
-		{
-			displayName: "DeepSeek Chat",
-			family: "deepseek-v4",
-			maxInputTokens: 1_000_000,
-			maxOutputTokens: 384_000,
-			supportsTools: true,
-			supportsImages: false,
-			thinkingEffortLevels: THINKING_LEVELS,
-		},
-	],
-];
-
-const DEFAULT_CAPABILITIES: DeepSeekModelCapabilities = {
-	displayName: "",
+const DEFAULT_CAPABILITIES = {
 	family: "deepseek",
 	maxInputTokens: 1_000_000,
-	maxOutputTokens: 8_192,
+	maxOutputTokens: 384_000,
 	supportsTools: true,
 	supportsImages: false,
-	thinkingEffortLevels: THINKING_LEVELS,
+	thinkingEffortLevels: ["off", "high", "max"],
 };
+
+const V4 = { ...DEFAULT_CAPABILITIES, family: "deepseek-v4" };
+
+const CAPABILITY_RULES: [RegExp, DeepSeekModelCapabilities][] = [
+	[/^deepseek-v4-pro/, { ...V4, displayName: "DeepSeek V4 Pro" }],
+	[/^deepseek-(?:v4-)?flash/, { ...V4, displayName: "DeepSeek V4.1 Flash", supportsImages: true }],
+	[/^deepseek-reasoner/, { ...V4, displayName: "DeepSeek Reasoner" }],
+	[/^deepseek-chat/, { ...V4, displayName: "DeepSeek Chat" }],
+];
 
 export function getDeepSeekModelCapabilities(modelId: string): DeepSeekModelCapabilities {
 	for (const [pattern, caps] of CAPABILITY_RULES) {
