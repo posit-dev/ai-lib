@@ -27,7 +27,7 @@ const tokenResponse = {
 };
 
 /** Stub fetch, recording each request's URL and raw body exactly as sent. */
-function stubOAuthServer(): RecordedRequest[] {
+function stubOAuthServer(deviceOverrides: Record<string, unknown> = {}): RecordedRequest[] {
 	const requests: RecordedRequest[] = [];
 	vi.stubGlobal(
 		"fetch",
@@ -42,6 +42,7 @@ function stubOAuthServer(): RecordedRequest[] {
 						verification_uri_complete: "https://gateway.test/device?code=ABCD-EFGH",
 						interval: 0.01,
 						expires_in: 600,
+						...deviceOverrides,
 					}
 				: tokenResponse;
 			return Promise.resolve(
@@ -130,6 +131,35 @@ async function refresh(config: OAuthGrantConfig): Promise<RecordedRequest[]> {
 	});
 	return requests;
 }
+
+describe("device-code verification URLs", () => {
+	it.each([
+		["verification_uri_complete", "file:///etc/passwd"],
+		["verification_uri_complete", "http://gateway.test/device?code=ABCD-EFGH"],
+		["verification_uri", "https://user:pass@gateway.test/device"],
+		["verification_uri", "not a url"],
+	])("refuses a device challenge whose %s is %s, before polling", async (field, value) => {
+		const requests = stubOAuthServer({ [field]: value });
+		const engine = new AcquisitionEngine(hooksFor(gatewayGrant, null, []));
+
+		await expect(engine.startAuthentication("anthropic")).rejects.toThrow(`malformed_${field}`);
+		expect(requests.map((request) => request.url)).toEqual(["https://gateway.test/device"]);
+		await engine.dispose();
+	});
+
+	it("accepts a plaintext verification page on a loopback host", async () => {
+		stubOAuthServer({
+			verification_uri: "http://127.0.0.1:3939/device",
+			verification_uri_complete: "http://localhost:3939/device?code=ABCD-EFGH",
+		});
+		const engine = new AcquisitionEngine(hooksFor(gatewayGrant, null, []));
+
+		await expect(engine.startAuthentication("anthropic")).resolves.toMatchObject({
+			status: "started",
+		});
+		await engine.dispose();
+	});
+});
 
 describe("device-code request bodies", () => {
 	it("sends no client_id or scope on device authorization and polling without them", async () => {

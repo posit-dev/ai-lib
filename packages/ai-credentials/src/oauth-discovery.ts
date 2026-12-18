@@ -173,7 +173,7 @@ async function withSetupDeadline<T>(
 	}
 }
 
-function isLoopbackHost(hostname: string): boolean {
+export function isLoopbackHost(hostname: string): boolean {
 	// URL.hostname keeps the brackets on a bracketed IPv6 literal (e.g. the
 	// hostname of `http://[::1]:3939` is `"[::1]"`), so strip them before
 	// comparing.
