@@ -38,10 +38,12 @@ import { BEDROCK_FALLBACK_CONTEXT_LENGTH } from "ai-config";
 
 import { AnthropicClient } from "../../model-clients/AnthropicClient";
 import { BedrockClient } from "../../model-clients/BedrockClient";
+import { renderingRevision } from "../../model-clients/rendering-revision";
 import type { CancellationToken, Logger, ProviderCredentials } from "../../types";
 import { WORKBENCH_GATEWAY_METADATA_ENV } from "../connect-gateway-metadata";
 import {
 	registerConnectProvider,
+	resolveConnectGatewayRouting,
 	shapeConnectIntegrations,
 	type ConnectProviderCallbacks,
 } from "../connect-provider";
@@ -1781,6 +1783,151 @@ describe("connect chat routing", () => {
 				webSearchEnabled: true,
 				bedrockExternalWebAccess: false,
 			});
+		});
+	});
+
+	describe("stamped gateway routing facts", () => {
+		it("stamps connectGateway only on Anthropic Messages gateway models (not Converse or Mantle)", async () => {
+			const claudeBare = "anthropic.claude-sonnet-4-5-20250929-v1:0";
+			const novaBare = "amazon.nova-pro-v1:0";
+			const novaProfile = "us.amazon.nova-pro-v1:0";
+			catalogSend.mockImplementation(async (command: { constructor: { name: string } }) =>
+				command.constructor.name === "ListInferenceProfilesCommand"
+					? {
+							inferenceProfileSummaries: [
+								{
+									status: "ACTIVE",
+									inferenceProfileId: BEDROCK_MODEL_ID,
+									models: [
+										{ modelArn: `arn:aws:bedrock:us-west-2::foundation-model/${claudeBare}` },
+									],
+								},
+								{
+									status: "ACTIVE",
+									inferenceProfileId: novaProfile,
+									models: [{ modelArn: `arn:aws:bedrock:us-west-2::foundation-model/${novaBare}` }],
+								},
+							],
+						}
+					: {
+							modelSummaries: [
+								{
+									modelId: claudeBare,
+									modelName: "Claude Sonnet 4.5",
+									responseStreamingSupported: true,
+								},
+								{ modelId: novaBare, modelName: "Nova Pro", responseStreamingSupported: true },
+							],
+						},
+			);
+			stubDiscoveryFetch({
+				[`${MANTLE_CHAT_GATEWAY}/models`]: () => json({ data: [{ id: "openai.gpt-oss-120b" }] }),
+			});
+
+			const registry = new ProviderRegistry(logger);
+			registerConnectProvider(registry, logger, { getAwsCredentials: mintSuccess() });
+			const models = await registry.getModelsForProvider("posit-connect", credentials);
+
+			const anthropicModel = models.find(
+				(m) => m.id === `${ANTHROPIC_PREFIX}/claude-sonnet-4-5-20250929`,
+			);
+			expect(anthropicModel?.connectGateway).toEqual({
+				gatewayBaseUrl: ANTHROPIC_GATEWAY,
+				template: "anthropic",
+				renderingRevision: renderingRevision("anthropic", "claude-sonnet-4-5-20250929"),
+			});
+
+			const bedrockClaude = models.find((m) => m.id === `${AWS_PREFIX}/${BEDROCK_MODEL_ID}`);
+			expect(bedrockClaude?.connectGateway).toEqual({
+				gatewayBaseUrl: BEDROCK_GATEWAY,
+				template: "aws",
+				renderingRevision: renderingRevision("bedrock", BEDROCK_MODEL_ID),
+			});
+
+			const bedrockConverse = models.find((m) => m.id === `${AWS_PREFIX}/${novaProfile}`);
+			expect(bedrockConverse?.protocol).toBe("bedrock-converse");
+			expect(bedrockConverse?.connectGateway).toBeUndefined();
+
+			const mantleModel = models.find((m) => m.id === `${AWS_PREFIX}/openai.gpt-oss-120b`);
+			expect(mantleModel?.connectGateway).toBeUndefined();
+		});
+
+		it("resolves matching stamps and rejects unstamped, overridden, wrong-protocol, or wrong-server routes", () => {
+			const anthropicStamp = {
+				gatewayBaseUrl: ANTHROPIC_GATEWAY,
+				template: "anthropic" as const,
+				renderingRevision: renderingRevision("anthropic", "claude-sonnet-4-5-20250929"),
+			};
+			const awsStamp = {
+				gatewayBaseUrl: BEDROCK_GATEWAY,
+				template: "aws" as const,
+				renderingRevision: renderingRevision("bedrock", BEDROCK_MODEL_ID),
+			};
+
+			// Matches on exact URL, trailing slashes, and legacy protocol alias.
+			expect(
+				resolveConnectGatewayRouting(
+					anthropicStamp,
+					`${ANTHROPIC_GATEWAY}/`,
+					"anthropic-messages",
+					`${CONNECT_URL}/`,
+				),
+			).toEqual(anthropicStamp);
+			expect(
+				resolveConnectGatewayRouting(awsStamp, BEDROCK_GATEWAY, "anthropic", CONNECT_URL),
+			).toEqual(awsStamp);
+			expect(
+				resolveConnectGatewayRouting(anthropicStamp, ANTHROPIC_GATEWAY, "anthropic-messages"),
+			).toEqual(anthropicStamp);
+
+			// Unstamped / user-configured model stays undefined even with a gateway-shaped URL.
+			expect(
+				resolveConnectGatewayRouting(
+					undefined,
+					ANTHROPIC_GATEWAY,
+					"anthropic-messages",
+					CONNECT_URL,
+				),
+			).toBeUndefined();
+
+			// Base URL override to another gateway or bare Connect root is rejected.
+			expect(
+				resolveConnectGatewayRouting(
+					anthropicStamp,
+					`${CONNECT_URL}/__gateway__/anthropic/other-guid/v1`,
+					"anthropic-messages",
+					CONNECT_URL,
+				),
+			).toBeUndefined();
+			expect(
+				resolveConnectGatewayRouting(
+					anthropicStamp,
+					CONNECT_URL,
+					"anthropic-messages",
+					CONNECT_URL,
+				),
+			).toBeUndefined();
+			expect(
+				resolveConnectGatewayRouting(anthropicStamp, undefined, "anthropic-messages", CONNECT_URL),
+			).toBeUndefined();
+
+			// Non-anthropic-messages protocol or missing protocol is rejected.
+			expect(
+				resolveConnectGatewayRouting(awsStamp, BEDROCK_GATEWAY, "bedrock-converse", CONNECT_URL),
+			).toBeUndefined();
+			expect(
+				resolveConnectGatewayRouting(awsStamp, BEDROCK_GATEWAY, undefined, CONNECT_URL),
+			).toBeUndefined();
+
+			// Credential Connect server URL mismatch is rejected.
+			expect(
+				resolveConnectGatewayRouting(
+					anthropicStamp,
+					ANTHROPIC_GATEWAY,
+					"anthropic-messages",
+					"https://other-connect.example.com",
+				),
+			).toBeUndefined();
 		});
 	});
 });

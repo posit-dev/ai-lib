@@ -124,7 +124,7 @@ export interface CachedModelFetcherRequestConfig<
 	createHeaders: (credentials: T) => Record<string, string>;
 
 	/** Function to parse API response into ModelInfo[] */
-	parseResponse: (data: unknown) => ModelInfo[];
+	parseResponse: (data: unknown, credentials: T) => ModelInfo[];
 
 	/**
 	 * Optional registry-owned in-flight request coalescer. When set, the base
@@ -413,7 +413,7 @@ export function createCachedModelFetcher<T extends ProviderCredentials = Provide
 
 					data = await response.json();
 				}
-				freshModels = config.parseResponse(data);
+				freshModels = config.parseResponse(data, typedCredentials);
 			}
 
 			// Enrich models with additional data if enricher provided

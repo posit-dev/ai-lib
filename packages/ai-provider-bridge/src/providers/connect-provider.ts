@@ -52,10 +52,12 @@ import { createAbortControllerFromToken } from "../model-clients/ai-sdk-helpers"
 import { AnthropicClient } from "../model-clients/AnthropicClient";
 import { BedrockClient } from "../model-clients/BedrockClient";
 import type { ModelClient, ModelClientChatParams } from "../model-clients/ModelClient";
+import { renderingRevision } from "../model-clients/rendering-revision";
 import type {
 	ApiKeyCredentials,
 	AwsCredentials,
 	CancellationToken,
+	ConnectGatewayDiscovery,
 	Logger,
 	LMStreamPart,
 	ModelInfo,
@@ -451,13 +453,22 @@ function integrationLabel(integration: ConnectIntegration): string {
  * prompt-cache markers) matches the wire format in use; anything else falls
  * back to `bedrock-converse`.
  */
+function normalizeConnectUrl(url: string): string {
+	return url.trim().replace(/\/+$/, "");
+}
+
 function bedrockGatewayModels(
 	providerId: ResolvedProviderId,
 	integration: ConnectIntegration,
 	discovered: readonly DiscoveredBedrockModel[],
 ): ModelInfo[] {
+	const normalizedGatewayUrl = normalizeConnectUrl(integration.baseUrl);
 	return discovered.map((model) => {
 		const { vendor } = model;
+		const protocol =
+			getAnthropicModelCapabilities(model.id) !== undefined
+				? ("anthropic-messages" as const)
+				: ("bedrock-converse" as const);
 		return {
 			id: `${integration.idPrefix}/${model.id}`,
 			name: `${model.name} (${integrationLabel(integration)})`,
@@ -466,11 +477,15 @@ function bedrockGatewayModels(
 			vendor,
 			...getConnectBedrockModelCapabilities(model.id),
 			supportsTools: supportsBedrockConverseTools(vendor, model.responseStreamingSupported),
-			protocol:
-				getAnthropicModelCapabilities(model.id) !== undefined
-					? ("anthropic-messages" as const)
-					: ("bedrock-converse" as const),
+			protocol,
 			baseUrl: integration.baseUrl,
+			...(protocol === "anthropic-messages" && {
+				connectGateway: {
+					gatewayBaseUrl: normalizedGatewayUrl,
+					template: "aws" as const,
+					renderingRevision: renderingRevision("bedrock", model.id),
+				},
+			}),
 		};
 	});
 }
@@ -650,6 +665,7 @@ async function discoverAnthropicGatewayModels(
 		throw new Error("Anthropic gateway model list had no data array");
 	}
 
+	const normalizedGatewayUrl = normalizeConnectUrl(integration.baseUrl);
 	const models: ModelInfo[] = [];
 	for (const entry of data) {
 		if (typeof entry !== "object" || entry === null) continue;
@@ -681,6 +697,11 @@ async function discoverAnthropicGatewayModels(
 			supportsWebSearch: true,
 			protocol: "anthropic-messages" as const,
 			baseUrl: integration.baseUrl,
+			connectGateway: {
+				gatewayBaseUrl: normalizedGatewayUrl,
+				template: "anthropic",
+				renderingRevision: renderingRevision("anthropic", record.id),
+			},
 		});
 	}
 	return models;
@@ -835,6 +856,45 @@ function parseGatewayBaseUrl(baseUrl: string): ParsedGatewayBaseUrl | undefined 
 		template: match[2] === "anthropic" ? "anthropic" : "aws",
 		guid: match[3],
 		route: match[2] === "bedrock-mantle" ? "mantle" : "runtime",
+	};
+}
+
+/**
+ * Resolve verified Connect gateway routing facts from a model's discovery stamp
+ * and the route's effective send parameters. Returns `undefined` when the model
+ * carries no discovery stamp (unstamped or user-configured models, even with a
+ * gateway-shaped URL), when the effective protocol is not `anthropic-messages`,
+ * when the effective base URL does not match the stamped gateway URL, or when a
+ * supplied credential Connect server URL does not match the stamped server.
+ *
+ * Keeps URL parsing private to this module: hosts and core consume the returned
+ * facts directly without interpreting gateway URLs or stamps.
+ */
+export function resolveConnectGatewayRouting(
+	discovery: ConnectGatewayDiscovery | undefined,
+	effectiveBaseUrl: string | undefined,
+	effectiveProtocol: string | undefined,
+	credentialConnectUrl?: string,
+): ConnectGatewayDiscovery | undefined {
+	if (!discovery) return undefined;
+	if (normalizeProtocol(effectiveProtocol) !== "anthropic-messages") return undefined;
+	if (!effectiveBaseUrl) return undefined;
+	const normalizedGatewayUrl = normalizeConnectUrl(discovery.gatewayBaseUrl);
+	if (normalizeConnectUrl(effectiveBaseUrl) !== normalizedGatewayUrl) return undefined;
+	const parsed = parseGatewayBaseUrl(normalizedGatewayUrl);
+	if (!parsed || parsed.route !== "runtime" || parsed.template !== discovery.template) {
+		return undefined;
+	}
+	if (
+		credentialConnectUrl !== undefined &&
+		parsed.connectUrl !== normalizeConnectUrl(credentialConnectUrl)
+	) {
+		return undefined;
+	}
+	return {
+		gatewayBaseUrl: normalizedGatewayUrl,
+		template: discovery.template,
+		renderingRevision: discovery.renderingRevision,
 	};
 }
 
