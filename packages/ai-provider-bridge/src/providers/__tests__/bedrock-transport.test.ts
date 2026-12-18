@@ -53,7 +53,11 @@ import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture"
 import { BedrockClient } from "../../model-clients/BedrockClient";
 import type { CancellationToken, Logger } from "../../types";
 import { registerBedrockProvider, type BedrockProviderStatusUpdate } from "../bedrock-provider";
-import { resolveBedrockTransport, resolveConfiguredBedrockEndpoints } from "../bedrock-transport";
+import {
+	resolveBedrockRuntimeBaseUrl,
+	resolveBedrockTransport,
+	resolveConfiguredBedrockEndpoints,
+} from "../bedrock-transport";
 import { ProviderRegistry } from "../ProviderRegistry";
 
 /** Every ambient AWS setting that can change a Bedrock destination or identity. */
@@ -373,6 +377,51 @@ describe("resolveConfiguredBedrockEndpoints", () => {
 		process.env.AWS_PROFILE = "other";
 		await expect(resolveStandard()).resolves.toEqual(standard);
 		await expect(resolveConfiguredBedrockEndpoints({ profile: "bare" })).resolves.toEqual(none);
+	});
+});
+
+describe("resolveBedrockRuntimeBaseUrl", () => {
+	it("returns the regional runtime URL when no endpoint is configured and FIPS is off", async () => {
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-1", profile: "standard" }),
+		).resolves.toBe("https://bedrock-runtime.us-east-1.amazonaws.com");
+	});
+
+	it("returns the FIPS runtime URL when FIPS is enabled", async () => {
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-gov-west-1", profile: "secure" }),
+		).resolves.toBe("https://bedrock-runtime-fips.us-gov-west-1.amazonaws.com");
+
+		process.env.AWS_USE_FIPS_ENDPOINT = "true";
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-2", profile: "standard" }),
+		).resolves.toBe("https://bedrock-runtime-fips.us-east-2.amazonaws.com");
+	});
+
+	it("prefers a configured runtime endpoint over the regional URL and respects the off switch", async () => {
+		process.env.AWS_ENDPOINT_URL = "http://global.example";
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-1", profile: "standard" }),
+		).resolves.toBe("http://global.example");
+
+		process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "http://runtime.example";
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-1", profile: "standard" }),
+		).resolves.toBe("http://runtime.example");
+
+		process.env.AWS_IGNORE_CONFIGURED_ENDPOINT_URLS = "true";
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-1", profile: "standard" }),
+		).resolves.toBe("https://bedrock-runtime.us-east-1.amazonaws.com");
+	});
+
+	it("refuses a configured endpoint when FIPS endpoints are enabled", async () => {
+		process.env.AWS_USE_FIPS_ENDPOINT = "true";
+		process.env.AWS_ENDPOINT_URL_BEDROCK_RUNTIME = "http://local.example";
+
+		await expect(
+			resolveBedrockRuntimeBaseUrl({ region: "us-east-1", profile: "standard" }),
+		).rejects.toThrow(/FIPS and a configured endpoint are not supported together/);
 	});
 });
 

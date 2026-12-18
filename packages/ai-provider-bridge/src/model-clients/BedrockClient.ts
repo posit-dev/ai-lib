@@ -19,9 +19,9 @@ import { streamText } from "ai";
 import { createAwsCredentialProvider, hasManualAwsKeys } from "../aws-credentials";
 import { safeSdkCustomHeaders } from "../custom-headers";
 import {
-	refuseConfiguredEndpointUnderFips,
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints,
+	selectBedrockRuntimeBaseUrl,
 	type BedrockTransport,
 } from "../providers/bedrock-transport";
 import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids";
@@ -367,8 +367,8 @@ export class BedrockClient implements ModelClient {
 				`[Bedrock] Explicit base URL ${baseUrl} overrides the FIPS runtime endpoint ${transport.runtimeBaseUrl}`,
 			);
 		}
-		refuseConfiguredEndpointUnderFips(transport, configuredRuntimeEndpoint);
-		const runtimeBaseUrl = baseUrl ?? configuredRuntimeEndpoint ?? transport.runtimeBaseUrl;
+		const runtimeBaseUrl =
+			baseUrl ?? selectBedrockRuntimeBaseUrl(transport, configuredRuntimeEndpoint);
 
 		if (route === "anthropic-messages") {
 			return createBedrockAnthropic({
