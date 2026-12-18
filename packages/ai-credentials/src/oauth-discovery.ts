@@ -114,8 +114,8 @@ export async function discoverOAuthEndpoints(
 }
 
 /** Resolves the device-code grant for a server URL. */
-export interface DeviceCodeGrantResolver {
-	(serverUrl: string): Promise<DeviceCodeGrant>;
+export interface DeviceCodeGrantResolver<Grant extends DeviceCodeGrant = DeviceCodeGrant> {
+	(serverUrl: string): Promise<Grant>;
 	/** Drop the memoized grant for a server, so the next resolution sets up again. */
 	forget(serverUrl: string): void;
 }
@@ -124,11 +124,11 @@ export interface DeviceCodeGrantResolver {
  * Memoize grant setup per normalized server URL, bounded by a setup
  * deadline. A failed setup is evicted so the next resolution retries.
  */
-export function createMemoizedGrantResolver(
+export function createMemoizedGrantResolver<Grant extends DeviceCodeGrant>(
 	names: OAuthServerNames,
-	setup: (serverUrl: string, signal: AbortSignal) => Promise<DeviceCodeGrant>,
-): DeviceCodeGrantResolver {
-	const grants = new Map<string, Promise<DeviceCodeGrant>>();
+	setup: (serverUrl: string, signal: AbortSignal) => Promise<Grant>,
+): DeviceCodeGrantResolver<Grant> {
+	const grants = new Map<string, Promise<Grant>>();
 	const forget = (serverUrl: string): void => {
 		let normalized: string;
 		try {
@@ -138,7 +138,7 @@ export function createMemoizedGrantResolver(
 		}
 		grants.delete(normalized);
 	};
-	const resolve = async (serverUrl: string): Promise<DeviceCodeGrant> => {
+	const resolve = async (serverUrl: string): Promise<Grant> => {
 		const normalized = normalizeOAuthServerUrl(serverUrl, names);
 		const existing = grants.get(normalized);
 		if (existing) return existing;

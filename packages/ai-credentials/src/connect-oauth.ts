@@ -29,7 +29,7 @@ import {
 } from "./oauth-discovery.js";
 
 /** The device-code grant a Connect server issues its API keys through. */
-export type ConnectDeviceCodeGrant = DeviceCodeGrant;
+export type ConnectDeviceCodeGrant = DeviceCodeGrant & { clientId: string; scope: string };
 
 const CONNECT_NAMES: OAuthServerNames = {
 	url: "Posit Connect server URL",
@@ -90,7 +90,7 @@ async function registerConnectClient(
  * registration; otherwise every later sign-in would reuse the dead
  * `client_id` until restart.
  */
-export type ConnectDeviceCodeGrantResolver = DeviceCodeGrantResolver;
+export type ConnectDeviceCodeGrantResolver = DeviceCodeGrantResolver<ConnectDeviceCodeGrant>;
 
 /**
  * Create a resolver for Connect device-code grants: discovery plus client
@@ -101,16 +101,19 @@ export type ConnectDeviceCodeGrantResolver = DeviceCodeGrantResolver;
  * credential's `baseUrl` is always the server the token was issued by.
  */
 export function createConnectDeviceCodeGrantResolver(): ConnectDeviceCodeGrantResolver {
-	return createMemoizedGrantResolver(CONNECT_NAMES, async (baseUrl, signal) => {
-		const endpoints = await discoverOAuthEndpoints(baseUrl, CONNECT_NAMES, signal);
-		const clientId = await registerConnectClient(endpoints, CLIENT_NAME, signal);
-		return {
-			grantType: "device-code",
-			clientId,
-			scope: "",
-			deviceAuthorizationEndpoint: endpoints.deviceAuthorizationEndpoint,
-			tokenEndpoint: endpoints.tokenEndpoint,
-			credentialBaseUrl: baseUrl,
-		};
-	});
+	return createMemoizedGrantResolver<ConnectDeviceCodeGrant>(
+		CONNECT_NAMES,
+		async (baseUrl, signal) => {
+			const endpoints = await discoverOAuthEndpoints(baseUrl, CONNECT_NAMES, signal);
+			const clientId = await registerConnectClient(endpoints, CLIENT_NAME, signal);
+			return {
+				grantType: "device-code",
+				clientId,
+				scope: "",
+				deviceAuthorizationEndpoint: endpoints.deviceAuthorizationEndpoint,
+				tokenEndpoint: endpoints.tokenEndpoint,
+				credentialBaseUrl: baseUrl,
+			};
+		},
+	);
 }
