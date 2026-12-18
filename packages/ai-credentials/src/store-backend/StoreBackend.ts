@@ -120,12 +120,16 @@ export interface CreateStoreBackendOptions {
 		| OAuthProviderConfig
 		| undefined
 		| Promise<OAuthGrantConfig | OAuthProviderConfig | undefined>;
+	/**
+	 * Shape an acquired token into provider credentials. Returning `undefined`
+	 * keeps the default shaping, so a wrapper can shape only its own providers.
+	 */
 	shapeToken?: (
 		providerId: string,
 		accessToken: string,
 		config: OAuthGrantConfig,
 		source: CredentialSourceContext,
-	) => ProviderCredentials;
+	) => ProviderCredentials | undefined;
 	notifyReady?: (providerId: string) => void;
 	/**
 	 * Providers whose stored API-key records resolve no credential (e.g. a key
@@ -986,12 +990,11 @@ export function createStoreBackend(options: CreateStoreBackendOptions): StoreBac
 		// shapeToken is intentionally synchronous. The source was already resolved
 		// by configForProvider, so provider-specific shaping can be derived from the
 		// descriptor/config. Databricks baseUrl is attached by Node's catalog merge.
-		if (shapeToken) {
-			// Custom shapers that need the source should encode its non-secret identity
-			// in the resolved grant configuration. Keep secrets out of errors/logs.
-			const fallback: CredentialSourceContext = { type: "oauth-device", origin: "implicit" };
-			return shapeToken(providerId, accessToken, config, fallback);
-		}
+		// Custom shapers that need the source should encode its non-secret identity
+		// in the resolved grant configuration. Keep secrets out of errors/logs.
+		const fallback: CredentialSourceContext = { type: "oauth-device", origin: "implicit" };
+		const shaped = shapeToken?.(providerId, accessToken, config, fallback);
+		if (shaped) return shaped;
 		return descriptor?.authMethodId === "apikey"
 			? { type: "apikey", apiKey: accessToken, baseUrl: config.credentialBaseUrl }
 			: { type: "oauth", accessToken };
