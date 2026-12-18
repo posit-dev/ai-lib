@@ -255,7 +255,7 @@ Until then, changes to client ID, redirect URI, scopes, discovery fallback, or
 token validation must be mirrored explicitly rather than allowed to diverge
 silently.
 
-## Device sign-in against a stored server (Posit Connect)
+## Device sign-in against a stored server (Posit Connect, Claude apps gateway)
 
 An `oauth-device` source can carry a `serverUrl` for providers without a fixed
 authorization server. A host writes it with a `replace` mutation before sign-in;
@@ -290,10 +290,16 @@ a host declining sign-in) never activates this fallback; an expired token
 still needs live setup for refresh. An explicit sign-in still surfaces the
 setup error.
 
+`oauth-discovery.ts` holds what every server named by URL shares: the URL
+policy (`normalizeOAuthServerUrl`: https or loopback, no userinfo, query, or
+fragment), RFC 8414 discovery with the issuer check and same-origin checks on
+every advertised endpoint, and a resolver memoized per normalized server and
+bounded by a 30s setup deadline, with failures evicted. Callers pass the names
+their error messages use.
+
 `connect-oauth.ts` holds Posit Connect's grant:
-`createConnectDeviceCodeGrantResolver()` performs RFC 8414 discovery and RFC
-7591 client registration (bounded by a 30s setup deadline), memoized per
-normalized server, with failures evicted. Both setup requests reject redirects
+`createConnectDeviceCodeGrantResolver()` adds RFC 7591 client registration to
+that discovery. Both setup requests reject redirects
 rather than contacting another origin outside the selected server. When a token or device endpoint
 answers `invalid_client` (for example, an administrator deleted the
 registration), the acquisition engine calls the backend's optional
@@ -302,8 +308,26 @@ host's Connect wiring calls the resolver's `forget(serverUrl)` so the next
 sign-in registers again instead of reusing the dead `client_id`. The grant's
 `credentialBaseUrl` is the server URL, so the default shaper produces
 `{ type: "apikey", apiKey, baseUrl }` for that server. `normalizeConnectBaseUrl`
-is the shared URL policy (https or loopback, no userinfo, query, or fragment).
-Connect has no env credential mapping.
+applies that policy with Connect's names. Connect has no env credential
+mapping.
+
+`anthropic-gateway-oauth.ts` holds the Claude apps gateway grant for the
+`anthropic` provider. The user enters the gateway's OAuth issuer, stored as the
+source's `serverUrl`. `createAnthropicGatewayDeviceCodeGrantResolver()` uses
+discovery only: the gateway takes no `client_id` and offers no registration, so
+the grant has neither `clientId` nor `scope`. Both fields are optional on the
+device-code grant alone: acquisition omits an absent `client_id` from device
+authorization, polling, and refresh, and an absent `scope` from device
+authorization and polling (an explicit `""`, as Connect sends, still goes out;
+refresh sends `scope` only when non-empty, as before). The module is the one
+place relating issuer and API base: `anthropicGatewayApiBaseUrl(issuer)`
+(provisionally `<issuer>/v1`) and its inverse
+`anthropicGatewayIssuerForApiBase(apiBase)`, which returns `undefined` when no
+issuer has that API base. The host's `shapeToken` returns an API-key credential
+with the runtime-only marker `anthropic: { gateway: { apiBaseUrl } }`; the
+bridge's Anthropic provider then sends `Authorization: Bearer` to that base for
+chat and model listing, ignoring `baseUrl` and per-request URLs. The marker is
+never persisted (records are built from `CredentialSourceInput`).
 
 ## Shared vocabulary in the pure `/types` entry
 
