@@ -50,11 +50,14 @@ export function anthropicGatewayApiBaseUrl(issuerUrl: string): string {
 
 /**
  * The issuer whose API base is `apiBaseUrl` (e.g. a pinned
- * `providers.anthropic.baseUrl`), or `undefined` when no valid issuer has
- * that API base. An issuer matches a pinned API base exactly when this
- * returns its normalized form.
+ * `providers.anthropic.baseUrl`), or `undefined` when nothing is pinned or no
+ * valid issuer has that API base. An issuer matches a pinned API base exactly
+ * when this returns its normalized form.
  */
-export function anthropicGatewayIssuerForApiBase(apiBaseUrl: string): string | undefined {
+export function anthropicGatewayIssuerForApiBase(
+	apiBaseUrl: string | undefined,
+): string | undefined {
+	if (apiBaseUrl === undefined) return undefined;
 	let normalized: string;
 	try {
 		normalized = normalizeAnthropicGatewayUrl(apiBaseUrl);
@@ -71,12 +74,6 @@ export function anthropicGatewayIssuerForApiBase(apiBaseUrl: string): string | u
 }
 
 /**
- * Resolves the device-code grant for a gateway issuer URL. `forget` drops
- * the memoized grant, so the next resolution discovers again.
- */
-export type AnthropicGatewayDeviceCodeGrantResolver = DeviceCodeGrantResolver;
-
-/**
  * Create a resolver for gateway device-code grants: discovery only (no
  * `client_id`, no registration), memoized per normalized issuer until a setup
  * fails or `forget` drops it.
@@ -85,7 +82,7 @@ export type AnthropicGatewayDeviceCodeGrantResolver = DeviceCodeGrantResolver;
  * stored source's `serverUrl`. Derive the credential's API base from it with
  * {@link anthropicGatewayApiBaseUrl}.
  */
-export function createAnthropicGatewayDeviceCodeGrantResolver(): AnthropicGatewayDeviceCodeGrantResolver {
+export function createAnthropicGatewayDeviceCodeGrantResolver(): DeviceCodeGrantResolver {
 	return createMemoizedGrantResolver(GATEWAY_NAMES, async (issuerUrl, signal) => {
 		const endpoints = await discoverOAuthEndpoints(issuerUrl, GATEWAY_NAMES, signal);
 		return {

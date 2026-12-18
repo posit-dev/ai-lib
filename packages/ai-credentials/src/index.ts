@@ -62,4 +62,3 @@ export {
 	createAnthropicGatewayDeviceCodeGrantResolver,
 	normalizeAnthropicGatewayUrl,
 } from "./anthropic-gateway-oauth.js";
-export type { AnthropicGatewayDeviceCodeGrantResolver } from "./anthropic-gateway-oauth.js";
