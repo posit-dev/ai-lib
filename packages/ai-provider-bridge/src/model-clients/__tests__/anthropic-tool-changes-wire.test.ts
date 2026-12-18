@@ -73,6 +73,7 @@ const TOOL_CHANGE_BETAS = [
 	"mid-conversation-system-2026-04-07",
 	"mid-conversation-tool-changes-2026-07-01",
 ];
+const INLINE_TOOLS_BETA = "inline-tools-2026-09-15";
 
 const targetSchema: JSONSchema7 = {
 	type: "object",
@@ -131,8 +132,8 @@ const declared: ToolLedger["declared"] = [
 	declare("write", write, true),
 	declare("query_db", queryDb, false),
 ];
-const addQueryDb = { messageIndex: 5, add: ["query_db"], remove: [] };
-const removeWrite = { messageIndex: 7, add: [], remove: ["write"] };
+const addQueryDb = { messageIndex: 5, add: ["query_db"], remove: [], define: [] };
+const removeWrite = { messageIndex: 7, add: [], remove: ["write"], define: [] };
 
 /**
  * A reply holding only a provider-executed call and its result, from a hosted
@@ -343,17 +344,17 @@ function expectExtends(later: WireRequest, earlier: WireRequest): void {
 const firstTurn: RequestParams = {
 	messages: conversation.slice(0, 5),
 	tools: { read, write, query_db: queryDb },
-	toolLedger: { declared, changes: [addQueryDb] },
+	toolLedger: { declared, webSearchBaseline: false, changes: [addQueryDb] },
 };
 const secondTurn: RequestParams = {
 	messages: conversation.slice(0, 7),
 	tools: { read, query_db: queryDb },
-	toolLedger: { declared, changes: [addQueryDb, removeWrite] },
+	toolLedger: { declared, webSearchBaseline: false, changes: [addQueryDb, removeWrite] },
 };
 const thirdTurn: RequestParams = {
 	messages: conversation.slice(0, 9),
 	tools: { read, query_db: queryDb },
-	toolLedger: { declared, changes: [addQueryDb, removeWrite] },
+	toolLedger: { declared, webSearchBaseline: false, changes: [addQueryDb, removeWrite] },
 };
 
 /** {@link conversation} with a first reply that opens with signed thinking. */
@@ -379,7 +380,11 @@ const signedToolChanges: RequestParams[] = [
 	{
 		messages: signedConversation.slice(0, 3),
 		tools: { read, write },
-		toolLedger: { declared: declared.filter((d) => d.baseline), changes: [] },
+		toolLedger: {
+			declared: declared.filter((d) => d.baseline),
+			webSearchBaseline: false,
+			changes: [],
+		},
 	},
 	{ ...firstTurn, messages: signedConversation.slice(0, 5) },
 	{ ...secondTurn, messages: signedConversation.slice(0, 7) },
@@ -443,23 +448,27 @@ describe("Claude tool changes on the wire", () => {
 
 	it("withdraws the only tool and re-offers it without a second declaration", async () => {
 		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
-		const removeRead = { messageIndex: 7, add: [], remove: ["read"] };
-		const reOfferRead = { messageIndex: 9, add: ["read"], remove: [] };
+		const removeRead = { messageIndex: 7, add: [], remove: ["read"], define: [] };
+		const reOfferRead = { messageIndex: 9, add: ["read"], remove: [], define: [] };
 		const [withRead, withoutTools, reOffered] = await send(
 			anthropicRoute,
 			{
 				messages: conversation.slice(0, 5),
 				tools: { read },
-				toolLedger: { declared: onlyRead, changes: [] },
+				toolLedger: { declared: onlyRead, webSearchBaseline: false, changes: [] },
 			},
 			{
 				messages: conversation.slice(0, 7),
-				toolLedger: { declared: onlyRead, changes: [removeRead] },
+				toolLedger: { declared: onlyRead, webSearchBaseline: false, changes: [removeRead] },
 			},
 			{
 				messages: conversation.slice(0, 9),
 				tools: { read },
-				toolLedger: { declared: onlyRead, changes: [removeRead, reOfferRead] },
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: false,
+					changes: [removeRead, reOfferRead],
+				},
 			},
 		);
 
@@ -502,7 +511,7 @@ describe("Claude tool changes on the wire", () => {
 				messages: conversation.slice(0, 5),
 				tools: { read },
 				webSearchEnabled: true,
-				toolLedger: { declared: baseline, changes: [] },
+				toolLedger: { declared: baseline, webSearchBaseline: true, changes: [] },
 			},
 			{
 				messages: conversation.slice(0, 7),
@@ -510,7 +519,8 @@ describe("Claude tool changes on the wire", () => {
 				webSearchEnabled: true,
 				toolLedger: {
 					declared: [...baseline, declare("query_db", queryDb, false)],
-					changes: [{ messageIndex: 7, add: ["query_db"], remove: [] }],
+					webSearchBaseline: true,
+					changes: [{ messageIndex: 7, add: ["query_db"], remove: [], define: [] }],
 				},
 			},
 		);
@@ -528,7 +538,25 @@ describe("Claude tool changes on the wire", () => {
 				webSearchEnabled: true,
 				toolLedger: {
 					declared: [declare("web_search", read, true)],
-					changes: [{ messageIndex: 5, add: [], remove: ["web_search"] }],
+					webSearchBaseline: true,
+					changes: [{ messageIndex: 5, add: [], remove: ["web_search"], define: [] }],
+				},
+				cancellationToken,
+			}),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		// Also collides when web search is only introduced inline (even if later removed).
+		await expect(
+			anthropicRoute.client().chat({
+				model: anthropicRoute.model,
+				messages: conversation.slice(0, 9),
+				webSearchEnabled: false,
+				toolLedger: {
+					declared: [declare("web_search", read, true)],
+					webSearchBaseline: false,
+					changes: [
+						{ messageIndex: 5, add: [], remove: ["web_search"], define: [{ kind: "web_search" }] },
+						{ messageIndex: 7, add: [], remove: ["web_search"], define: [] },
+					],
 				},
 				cancellationToken,
 			}),
@@ -545,7 +573,11 @@ describe("Claude tool changes on the wire", () => {
 		await expect(
 			request({
 				...firstTurn,
-				toolLedger: { declared, changes: [{ ...addQueryDb, messageIndex: 4 }] },
+				toolLedger: {
+					declared,
+					webSearchBaseline: false,
+					changes: [{ ...addQueryDb, messageIndex: 4 }],
+				},
 			}),
 		).rejects.toThrow("can't be placed on the Anthropic wire");
 		// At the end, but after an assistant reply rather than a user turn.
@@ -553,7 +585,11 @@ describe("Claude tool changes on the wire", () => {
 			request({
 				messages: conversation.slice(0, 6),
 				tools: firstTurn.tools,
-				toolLedger: { declared, changes: [{ ...addQueryDb, messageIndex: 6 }] },
+				toolLedger: {
+					declared,
+					webSearchBaseline: false,
+					changes: [{ ...addQueryDb, messageIndex: 6 }],
+				},
 			}),
 		).rejects.toThrow("can't be placed on the Anthropic wire");
 		expect(fetchCapture.calls).toHaveLength(0);
@@ -598,6 +634,7 @@ describe("Claude tool changes on the wire", () => {
 			tools: secondTurn.tools,
 			toolLedger: {
 				declared,
+				webSearchBaseline: false,
 				changes: [
 					{ ...addQueryDb, messageIndex: 6 },
 					{ ...removeWrite, messageIndex: 8 },
@@ -628,9 +665,10 @@ describe("Claude tool changes on the wire", () => {
 				tools: { read, write },
 				toolLedger: {
 					declared,
+					webSearchBaseline: false,
 					changes: [
-						{ messageIndex: 7, add: ["query_db"], remove: [] },
-						{ messageIndex: 5, add: [], remove: ["query_db"] },
+						{ messageIndex: 7, add: ["query_db"], remove: [], define: [] },
+						{ messageIndex: 5, add: [], remove: ["query_db"], define: [] },
 					],
 				},
 			}),
@@ -677,21 +715,593 @@ describe("Claude tool changes on the wire", () => {
 				tools: { read, query_db: queryDb },
 				toolLedger: {
 					declared: [declare("read", read, true), declare("query_db", queryDb, false)],
-					changes: [{ messageIndex: 1, add: ["query_db"], remove: [] }],
+					webSearchBaseline: false,
+					changes: [{ messageIndex: 1, add: ["query_db"], remove: [], define: [] }],
 				},
 			}),
 		).rejects.toThrow("can't be placed on the Anthropic wire");
 		expect(fetchCapture.calls).toHaveLength(1);
 	});
 
-	it("sends different bodies with web search on and off for the same ledger", async () => {
+	it("sends different bodies with web search baseline on and off", async () => {
 		const [off, on] = await send(anthropicRoute, secondTurn, {
 			...secondTurn,
 			webSearchEnabled: true,
+			toolLedger: {
+				declared,
+				webSearchBaseline: true,
+				changes: [addQueryDb, removeWrite],
+			},
 		});
 		expect(toolNames(off.body)).toEqual(["read", "write", "query_db"]);
 		expect(toolNames(on.body)).toEqual(["read", "write", "web_search", "query_db"]);
 		expect(on.raw).not.toBe(off.raw);
+	});
+
+	it("replaces a function tool inline, keeps its declaration, removes it, and replays history", async () => {
+		const v2Schema: JSONSchema7 = {
+			type: "object",
+			properties: { path: { type: "string" }, limit: { type: "number" } },
+			required: ["path"],
+		};
+		const readV2: AiToolWithJsonSchema = {
+			description: "Read a file with a line limit",
+			inputSchema: jsonSchema(v2Schema),
+		};
+		const baselineDeclared: ToolLedger["declared"] = [
+			declare("read", read, true),
+			declare("write", write, true),
+		];
+		const replaceRead = {
+			messageIndex: 5,
+			add: [],
+			remove: [],
+			define: [
+				{
+					kind: "function" as const,
+					name: "read",
+					description: "Read a file with a line limit",
+					inputSchema: v2Schema,
+				},
+			],
+		};
+		const removeRead = { messageIndex: 7, add: [], remove: ["read"], define: [] };
+		const reOfferReadV2 = { ...replaceRead, messageIndex: 9 };
+
+		const [baseline, replaced, removed, replayed, reOffered] = await send(
+			anthropicRoute,
+			{
+				messages: conversation.slice(0, 3),
+				tools: { read, write },
+				toolLedger: { declared: baselineDeclared, webSearchBaseline: false, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read: readV2, write },
+				toolLedger: {
+					declared: baselineDeclared,
+					webSearchBaseline: false,
+					changes: [replaceRead],
+				},
+			},
+			{
+				messages: conversation.slice(0, 7),
+				tools: { write },
+				toolLedger: {
+					declared: baselineDeclared,
+					webSearchBaseline: false,
+					changes: [replaceRead, removeRead],
+				},
+			},
+			{
+				messages: conversation.slice(0, 9),
+				tools: { write },
+				toolLedger: {
+					declared: baselineDeclared,
+					webSearchBaseline: false,
+					changes: [replaceRead, removeRead],
+				},
+			},
+			{
+				messages: conversation.slice(0, 9),
+				tools: { read: readV2, write },
+				toolLedger: {
+					declared: baselineDeclared,
+					webSearchBaseline: false,
+					changes: [replaceRead, removeRead, reOfferReadV2],
+				},
+			},
+		);
+
+		// Original declaration stays untouched in `tools` across every turn.
+		expect(arrayField(replaced.body, "tools")).toEqual(arrayField(baseline.body, "tools"));
+		expect(arrayField(replaced.body, "tools")[0]).toMatchObject({
+			name: "read",
+			description: "Read a file",
+			input_schema: targetSchema,
+		});
+
+		// Inline replacement appears at its original message position.
+		const expectedInlineRead = {
+			role: "system",
+			content: [
+				{
+					type: "tool_addition",
+					tool: {
+						type: "tool_definition",
+						definition: expect.objectContaining({
+							name: "read",
+							description: "Read a file with a line limit",
+							input_schema: v2Schema,
+						}),
+					},
+				},
+			],
+		};
+		expect(arrayField(replaced.body, "messages").at(-1)).toEqual(expectedInlineRead);
+		expect(arrayField(removed.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "read" } }],
+		});
+		expect(arrayField(reOffered.body, "messages").at(-1)).toEqual(expectedInlineRead);
+
+		expectExtends(replaced, baseline);
+		expectExtends(removed, replaced);
+		expectExtends(replayed, removed);
+		expectExtends(reOffered, replayed);
+
+		// Inline beta appears only once a `define` entry is present.
+		expect(baseline.betas).not.toContain(INLINE_TOOLS_BETA);
+		expect(replaced.betas).toContain(INLINE_TOOLS_BETA);
+		expect(removed.betas).toContain(INLINE_TOOLS_BETA);
+		expect(replayed.betas).toContain(INLINE_TOOLS_BETA);
+		expect(reOffered.betas).toContain(INLINE_TOOLS_BETA);
+	});
+
+	it("toggles web search off→on→off→on inline without a baseline declaration", async () => {
+		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
+		const defineWebSearch = (messageIndex: number) => ({
+			messageIndex,
+			add: [],
+			remove: [],
+			define: [{ kind: "web_search" as const }],
+		});
+		const removeWebSearch = { messageIndex: 7, add: [], remove: ["web_search"], define: [] };
+
+		const [off1, on1, off2, on2] = await send(
+			anthropicRoute,
+			{
+				messages: conversation.slice(0, 3),
+				tools: { read },
+				webSearchEnabled: false,
+				toolLedger: { declared: onlyRead, webSearchBaseline: false, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: false,
+					changes: [defineWebSearch(5)],
+				},
+			},
+			{
+				messages: conversation.slice(0, 7),
+				tools: { read },
+				webSearchEnabled: false,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: false,
+					changes: [defineWebSearch(5), removeWebSearch],
+				},
+			},
+			{
+				messages: conversation.slice(0, 9),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: false,
+					changes: [defineWebSearch(5), removeWebSearch, defineWebSearch(9)],
+				},
+			},
+		);
+
+		const expectedWebSearchDef = {
+			type: "web_search_20250305",
+			name: "web_search",
+			max_uses: 5,
+		};
+
+		// `web_search` is never declared in top-level `tools`.
+		for (const request of [off1, on1, off2, on2]) {
+			expect(toolNames(request.body)).toEqual(["read"]);
+		}
+		expect(arrayField(on1.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [
+				{
+					type: "tool_addition",
+					tool: { type: "tool_definition", definition: expectedWebSearchDef },
+				},
+			],
+		});
+		expect(arrayField(off2.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "web_search" } }],
+		});
+		expect(arrayField(on2.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [
+				{
+					type: "tool_addition",
+					tool: { type: "tool_definition", definition: expectedWebSearchDef },
+				},
+			],
+		});
+
+		expectExtends(on1, off1);
+		expectExtends(off2, on1);
+		expectExtends(on2, off2);
+		expect(off1.betas).not.toContain(INLINE_TOOLS_BETA);
+		expect(on1.betas).toContain(INLINE_TOOLS_BETA);
+		expect(off2.betas).toContain(INLINE_TOOLS_BETA);
+		expect(on2.betas).toContain(INLINE_TOOLS_BETA);
+	});
+
+	it("toggles web search on→off→on by reference when declared at baseline", async () => {
+		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
+		const removeWebSearch = { messageIndex: 5, add: [], remove: ["web_search"], define: [] };
+		const addWebSearch = { messageIndex: 7, add: ["web_search"], remove: [], define: [] };
+
+		const [on1, off, on2] = await send(
+			anthropicRoute,
+			{
+				messages: conversation.slice(0, 3),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: { declared: onlyRead, webSearchBaseline: true, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: false,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: true,
+					changes: [removeWebSearch],
+				},
+			},
+			{
+				messages: conversation.slice(0, 7),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: true,
+					changes: [removeWebSearch, addWebSearch],
+				},
+			},
+		);
+
+		// `web_search` stays in `tools` even while turned off.
+		for (const request of [on1, off, on2]) {
+			expect(toolNames(request.body)).toEqual(["read", "web_search"]);
+		}
+		expect(arrayField(on1.body, "tools")[1]).toEqual({
+			type: "web_search_20250305",
+			name: "web_search",
+			max_uses: 5,
+		});
+		expect(arrayField(off.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_removal", tool: { type: "tool_reference", name: "web_search" } }],
+		});
+		expect(arrayField(on2.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [{ type: "tool_addition", tool: { type: "tool_reference", name: "web_search" } }],
+		});
+
+		expectExtends(off, on1);
+		expectExtends(on2, off);
+		// Reference-only changes never emit the inline-tools beta.
+		for (const request of [on1, off, on2]) {
+			expect(request.betas).not.toContain(INLINE_TOOLS_BETA);
+		}
+		expect(toolChangeBetas(on1)).toEqual([]);
+		expect(toolChangeBetas(off)).toEqual(TOOL_CHANGE_BETAS);
+		expect(toolChangeBetas(on2)).toEqual(TOOL_CHANGE_BETAS);
+	});
+
+	it("emits inline-tools beta only on requests with a define entry (and matches baseline web search on Posit AI)", async () => {
+		const positAiRoute = routes.find((r) => r.transport === "positai");
+		if (positAiRoute === undefined) {
+			throw new Error("positai route missing");
+		}
+		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
+		const [baselineSearch, inlineSearch] = await send(
+			positAiRoute,
+			{
+				messages: conversation.slice(0, 3),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: { declared: onlyRead, webSearchBaseline: true, changes: [] },
+			},
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: onlyRead,
+					webSearchBaseline: false,
+					changes: [{ messageIndex: 5, add: [], remove: [], define: [{ kind: "web_search" }] }],
+				},
+			},
+		);
+
+		// Baseline declaration and inline definition share the exact same wire shape.
+		const baselineTool = arrayField(baselineSearch.body, "tools")[1];
+		expect(arrayField(inlineSearch.body, "messages").at(-1)).toEqual({
+			role: "system",
+			content: [
+				{
+					type: "tool_addition",
+					tool: { type: "tool_definition", definition: baselineTool },
+				},
+			],
+		});
+		expect(baselineSearch.betas).not.toContain(INLINE_TOOLS_BETA);
+		expect(inlineSearch.betas).toContain(INLINE_TOOLS_BETA);
+
+		// Reference-only tool changes never emit inline-tools beta.
+		const [refOnly] = await send(anthropicRoute, secondTurn);
+		expect(refOnly.betas).not.toContain(INLINE_TOOLS_BETA);
+		expect(toolChangeBetas(refOnly)).toEqual(TOOL_CHANGE_BETAS);
+	});
+
+	it("rejects webSearchEnabled/ledger contradictions, invalid definitions, and web search on unsupported routes", async () => {
+		const request = (params: RequestParams, route: ClaudeRoute = anthropicRoute) =>
+			route.client().chat({ model: route.model, cancellationToken, ...params });
+
+		// Ledger leaves web search inactive, but webSearchEnabled is true.
+		await expect(request({ ...secondTurn, webSearchEnabled: true })).rejects.toThrow(
+			"toolLedger's web search state (false) differs from webSearchEnabled (true)",
+		);
+		// Ledger leaves web search active, but webSearchEnabled is false.
+		await expect(
+			request({
+				...secondTurn,
+				webSearchEnabled: false,
+				toolLedger: { declared, webSearchBaseline: true, changes: [addQueryDb, removeWrite] },
+			}),
+		).rejects.toThrow("toolLedger's web search state (true) differs from webSearchEnabled (false)");
+		// Defining an undeclared function tool.
+		await expect(
+			request({
+				messages: conversation.slice(0, 5),
+				tools: { read, write },
+				toolLedger: {
+					declared: [declare("read", read, true), declare("write", write, true)],
+					webSearchBaseline: false,
+					changes: [
+						{
+							messageIndex: 5,
+							add: [],
+							remove: [],
+							define: [
+								{
+									kind: "function",
+									name: "undeclared_tool",
+									description: "Nope",
+									inputSchema: targetSchema,
+								},
+							],
+						},
+					],
+				},
+			}),
+		).rejects.toThrow('toolLedger defines "undeclared_tool", which is not declared');
+		// Adding web_search by reference when it was not declared at baseline.
+		await expect(
+			request({
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: [declare("read", read, true)],
+					webSearchBaseline: false,
+					changes: [{ messageIndex: 5, add: ["web_search"], remove: [], define: [] }],
+				},
+			}),
+		).rejects.toThrow('toolLedger adds "web_search", which is undeclared or already active');
+		// Defining web_search when it is already active.
+		await expect(
+			request({
+				messages: conversation.slice(0, 5),
+				tools: { read },
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: [declare("read", read, true)],
+					webSearchBaseline: true,
+					changes: [{ messageIndex: 5, add: [], remove: [], define: [{ kind: "web_search" }] }],
+				},
+			}),
+		).rejects.toThrow('toolLedger defines "web_search", which is already active');
+		// Ledger using web search (even if removed by this turn) on a route without hosted web search.
+		const bedrockRoute = routes.find((r) => r.transport === "bedrock");
+		if (bedrockRoute === undefined) {
+			throw new Error("bedrock route missing");
+		}
+		await expect(
+			request(
+				{
+					messages: conversation.slice(0, 5),
+					tools: { read },
+					webSearchEnabled: false,
+					toolLedger: {
+						declared: [declare("read", read, true)],
+						webSearchBaseline: true,
+						changes: [{ messageIndex: 5, add: [], remove: ["web_search"], define: [] }],
+					},
+				},
+				bedrockRoute,
+			),
+		).rejects.toThrow('toolLedger uses hosted "web_search", which this route does not support');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("decodes streamed server_tool_use and web_search_tool_result when web_search is defined inline", async () => {
+		const sseEvents = [
+			{
+				type: "message_start",
+				message: {
+					id: "msg_ws_inline",
+					model: "claude-haiku-5-5",
+					role: "assistant",
+					content: [],
+					stop_reason: null,
+					stop_sequence: null,
+					usage: { input_tokens: 10, output_tokens: 0 },
+				},
+			},
+			{
+				type: "content_block_start",
+				index: 0,
+				content_block: {
+					type: "server_tool_use",
+					id: "srvtoolu_01",
+					name: "web_search",
+					input: {},
+				},
+			},
+			{
+				type: "content_block_delta",
+				index: 0,
+				delta: { type: "input_json_delta", partial_json: '{"query":"posit assistant"}' },
+			},
+			{ type: "content_block_stop", index: 0 },
+			{
+				type: "content_block_start",
+				index: 1,
+				content_block: {
+					type: "web_search_tool_result",
+					tool_use_id: "srvtoolu_01",
+					content: [
+						{
+							type: "web_search_result",
+							url: "https://assistant.posit.co",
+							title: "Posit Assistant",
+							encrypted_content: "enc_abc123",
+							page_age: "1 day ago",
+						},
+					],
+				},
+			},
+			{ type: "content_block_stop", index: 1 },
+			{
+				type: "content_block_start",
+				index: 2,
+				content_block: { type: "text", text: "" },
+			},
+			{
+				type: "content_block_delta",
+				index: 2,
+				delta: { type: "text_delta", text: "Posit Assistant is a data analysis assistant." },
+			},
+			{
+				type: "content_block_delta",
+				index: 2,
+				delta: {
+					type: "citations_delta",
+					citation: {
+						type: "web_search_result_location",
+						url: "https://assistant.posit.co",
+						title: "Posit Assistant",
+						encrypted_index: "idx_1",
+						cited_text: "data analysis assistant",
+					},
+				},
+			},
+			{ type: "content_block_stop", index: 2 },
+			{
+				type: "message_delta",
+				delta: { stop_reason: "end_turn", stop_sequence: null },
+				usage: { output_tokens: 15 },
+			},
+			{ type: "message_stop" },
+		];
+		const sseBody = sseEvents.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("");
+		fetchCapture = createRawFetchCapture(
+			async () =>
+				new Response(sseBody, { status: 200, headers: { "content-type": "text/event-stream" } }),
+		);
+		vi.stubGlobal("fetch", fetchCapture.mock);
+
+		const stream = await anthropicRoute.client().chat({
+			model: anthropicRoute.model,
+			maxOutputTokens: 1024,
+			systemPrompt: "You are helpful.",
+			messages: conversation.slice(0, 5),
+			tools: { read },
+			webSearchEnabled: true,
+			toolLedger: {
+				declared: [declare("read", read, true)],
+				webSearchBaseline: false,
+				changes: [{ messageIndex: 5, add: [], remove: [], define: [{ kind: "web_search" }] }],
+			},
+			cancellationToken,
+		});
+
+		const parts = [];
+		for await (const part of stream) {
+			parts.push(part);
+		}
+
+		// Confirm `web_search` was only defined inline, not declared in top-level `tools`.
+		const sentBody: Record<string, unknown> = JSON.parse(String(fetchCapture.calls[0]?.[1]?.body));
+		expect(toolNames(sentBody)).toEqual(["read"]);
+
+		expect(parts.filter((part) => part.type === "error")).toEqual([]);
+		expect(parts).toContainEqual(
+			expect.objectContaining({
+				type: "tool-call",
+				toolCallId: "srvtoolu_01",
+				toolName: "web_search",
+				providerExecuted: true,
+				input: { query: "posit assistant" },
+			}),
+		);
+		expect(parts).toContainEqual(
+			expect.objectContaining({
+				type: "tool-result",
+				toolCallId: "srvtoolu_01",
+				toolName: "web_search",
+				output: [
+					{
+						type: "web_search_result",
+						url: "https://assistant.posit.co",
+						title: "Posit Assistant",
+						encryptedContent: "enc_abc123",
+						pageAge: "1 day ago",
+					},
+				],
+			}),
+		);
+		expect(parts).toContainEqual(
+			expect.objectContaining({
+				type: "source",
+				sourceType: "url",
+				url: "https://assistant.posit.co",
+				title: "Posit Assistant",
+			}),
+		);
+		expect(parts).toContainEqual(
+			expect.objectContaining({
+				type: "text-delta",
+				text: "Posit Assistant is a data analysis assistant.",
+			}),
+		);
 	});
 });
 
@@ -716,6 +1326,58 @@ describe("projectAnthropicTools", () => {
 		expect(tools?.write?.inputSchema.validate).toBeUndefined();
 	});
 
+	it("validates a replaced function tool with its live validator while keeping the declared wording", async () => {
+		const v2Schema: JSONSchema7 = {
+			type: "object",
+			properties: { path: { type: "string" } },
+			required: ["path"],
+		};
+		const liveReadV2: AiToolWithJsonSchema = {
+			description: "Read a file v2",
+			inputSchema: jsonSchema(v2Schema, {
+				validate: (value) =>
+					typeof value === "object" && value !== null && "path" in value
+						? { success: true, value }
+						: { success: false, error: new Error("expected v2 path") },
+			}),
+		};
+		const { tools } = projectAnthropicTools(
+			{
+				messages: conversation.slice(0, 5),
+				tools: { read: liveReadV2 },
+				toolLedger: {
+					declared: [declare("read", read, true)],
+					webSearchBaseline: false,
+					changes: [
+						{
+							messageIndex: 5,
+							add: [],
+							remove: [],
+							define: [
+								{
+									kind: "function",
+									name: "read",
+									description: "Read a file v2",
+									inputSchema: v2Schema,
+								},
+							],
+						},
+					],
+				},
+			},
+			{},
+		);
+		expect(tools?.read?.description).toBe("Read a file");
+		expect(await tools?.read?.inputSchema.validate?.({ path: "a.txt" })).toEqual({
+			success: true,
+			value: { path: "a.txt" },
+		});
+		expect(await tools?.read?.inputSchema.validate?.({ target: "." })).toEqual({
+			success: false,
+			error: new Error("expected v2 path"),
+		});
+	});
+
 	it("keeps tools named like Object.prototype members", () => {
 		const names = ["constructor", "__proto__"];
 		const { tools } = projectAnthropicTools(
@@ -724,7 +1386,8 @@ describe("projectAnthropicTools", () => {
 				tools: Object.fromEntries([["__proto__", read]]),
 				toolLedger: {
 					declared: names.map((name) => declare(name, read, true)),
-					changes: [{ messageIndex: 5, add: [], remove: ["constructor"] }],
+					webSearchBaseline: false,
+					changes: [{ messageIndex: 5, add: [], remove: ["constructor"], define: [] }],
 				},
 			},
 			{},

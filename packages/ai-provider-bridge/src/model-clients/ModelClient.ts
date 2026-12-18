@@ -47,6 +47,19 @@ export interface ToolLedgerDeclaration {
 }
 
 /**
+ * One tool defined by value in a {@link ToolLedgerChange}: either a
+ * replacement or re-offer of a declared function tool, or hosted web search.
+ */
+export type ToolLedgerDefinition =
+	| {
+			readonly kind: "function";
+			readonly name: string;
+			readonly description: string;
+			readonly inputSchema: JSONSchema7;
+	  }
+	| { readonly kind: "web_search" };
+
+/**
  * One tool-set change in a {@link ToolLedger}. It is placed before
  * `messages[messageIndex]`, or after the last message when `messageIndex`
  * equals `messages.length`. On Claude routes that position must follow a user
@@ -57,6 +70,8 @@ export interface ToolLedgerChange {
 	messageIndex: number;
 	add: readonly string[];
 	remove: readonly string[];
+	/** Tools defined by value here: a replacement or re-offer, or web search. */
+	define: readonly ToolLedgerDefinition[];
 }
 
 /**
@@ -68,6 +83,8 @@ export interface ToolLedgerChange {
 export interface ToolLedger {
 	/** Baseline declarations first, then additions in first-declaration order. */
 	declared: readonly ToolLedgerDeclaration[];
+	/** Hosted web search is declared in `tools` (non-deferred) from the baseline. */
+	webSearchBaseline: boolean;
 	/** Every surviving change on this request, in ascending `messageIndex` order. */
 	changes: readonly ToolLedgerChange[];
 }
