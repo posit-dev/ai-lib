@@ -36,7 +36,6 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "chokidar": "^5.0.0",
     "proper-lockfile": "^4.1.2",
     "zod": "^4.4.3"
   },

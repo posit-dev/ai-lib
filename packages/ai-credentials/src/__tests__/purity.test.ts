@@ -15,7 +15,7 @@
  * - the root imports only `/types` + its own resolver files — never `/store`,
  *   `/store-backend`, or `/positron`, and stays free of Node builtins/SDKs.
  * - `/store` is a generic leaf: no sibling `ai-credentials` entry, no SDK,
- *   no `@assistant/*`. (Node builtins + chokidar/proper-lockfile are allowed.)
+ *   no `@assistant/*`. (Node builtins + proper-lockfile are allowed.)
  * - `/store-backend` bundles with NO `@assistant/*` import — the Notebooks
  *   independence guarantee — and no vscode/SDK, while legitimately pulling in
  *   `/types` + `/store`.
