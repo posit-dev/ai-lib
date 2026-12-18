@@ -151,3 +151,30 @@ export function refuseConfiguredEndpointUnderFips(
 		);
 	}
 }
+
+/**
+ * Select the Bedrock Runtime base URL from an already-resolved transport policy
+ * and configured runtime endpoint, refusing a configured endpoint while FIPS
+ * endpoints are enforced.
+ */
+export function selectBedrockRuntimeBaseUrl(
+	transport: BedrockTransport,
+	configuredRuntimeEndpoint: string | undefined,
+): string {
+	refuseConfiguredEndpointUnderFips(transport, configuredRuntimeEndpoint);
+	return configuredRuntimeEndpoint ?? transport.runtimeBaseUrl;
+}
+
+/**
+ * Resolve the effective Amazon Bedrock Runtime base URL for direct Bedrock
+ * inference: the AWS configured runtime endpoint when set, otherwise the
+ * region or FIPS runtime URL. Refuses a configured endpoint while FIPS
+ * endpoints are enforced, matching {@link BedrockClient}.
+ */
+export async function resolveBedrockRuntimeBaseUrl(
+	options: ResolveBedrockTransportOptions,
+): Promise<string> {
+	const transport = await resolveBedrockTransport(options);
+	const { runtime } = await resolveConfiguredBedrockEndpoints({ profile: options.profile });
+	return selectBedrockRuntimeBaseUrl(transport, runtime);
+}

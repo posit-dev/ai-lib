@@ -20,12 +20,9 @@ import {
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
 } from "./ai-sdk-helpers";
-import { projectAnthropicTools } from "./anthropic-tool-projection";
+import { anthropicHostedWebSearch, projectAnthropicTools } from "./anthropic-tool-projection";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient";
 import { withRawHttpLogging } from "./raw-http-logging";
-
-/** Maximum number of web searches per request */
-const WEB_SEARCH_MAX_USES = 5;
 
 /**
  * Non-empty sentinel passed to the AI SDK for anonymous (auth-less custom
@@ -109,15 +106,10 @@ export class AnthropicClient implements ModelClient {
 		});
 		const model = provider(params.model);
 
-		// Build tools - add web search if explicitly enabled per-request. Before
-		// the abort subscription, so a rejected ledger or hosted-tool collision
-		// can't leak it.
-		const projection = projectAnthropicTools(
-			params,
-			params.webSearchEnabled
-				? { web_search: provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) }
-				: {},
-		);
+		// Build tools - attach hosted web search according to the ledger or
+		// per-request toggle. Before the abort subscription, so a rejected ledger
+		// or hosted-tool collision can't leak it.
+		const projection = projectAnthropicTools(params, anthropicHostedWebSearch(provider));
 		const tools = projection.tools;
 
 		// Create abort controller with cleanup to prevent EventEmitter memory leaks

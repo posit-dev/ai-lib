@@ -265,36 +265,56 @@ Claude routes render each change in place instead:
 - `declared`: every tool the conversation has declared, as wire data (name, description, JSON
   input schema), baseline first, then additions in first-declaration order. A withdrawn tool
   stays declared.
+- `webSearchBaseline`: whether hosted web search (`web_search`) is declared in `tools`
+  (non-deferred) from the baseline. With a ledger, `web_search` appears in `tools` iff
+  `webSearchBaseline` is `true`, even if search was later removed.
 - `changes`: every surviving change on the request, in ascending `messageIndex` order. A change
   goes before `messages[messageIndex]`, or at the end when `messageIndex === messages.length`.
-- `tools` stays the active set, so the ledger is ignorable: other routes, and clients that never
-  read it, are correct. The ledger's folded active set must equal `tools` by name.
+  Each change has `add` (names by reference), `remove` (names by reference), and `define`
+  (`ToolLedgerDefinition[]`: inline function definitions `{ kind: "function", name, description,
+inputSchema }` replacing or re-offering a declared tool, or `{ kind: "web_search" }` enabling
+  hosted web search inline when `webSearchBaseline` is `false`).
+- `tools` and `webSearchEnabled` stay the active state, so the ledger is ignorable: other routes,
+  and clients that never read it, are correct. The ledger's folded active local tools must equal
+  `tools` by name, and its folded web-search active state must equal `Boolean(webSearchEnabled)`.
 
 `projectAnthropicTools` (`src/model-clients/anthropic-tool-projection.ts`) is the single
 renderer. It sends every declared tool in its declared wording (additions with
 `deferLoading: true`), validated by the `tools` entry of the same name, so the live validator
-decides and a withdrawn tool has none. It sets `toolOrder` to baseline names, then hosted names
-(`web_search`), then additions, and inserts each change as an empty `role: "system"` message
-whose `providerOptions.anthropic.toolChanges` hold `tool_addition`/`tool_removal` references.
-The SDK adds the `mid-conversation-system-2026-04-07` and
-`mid-conversation-tool-changes-2026-07-01` betas (in the body's `anthropic_beta` on Bedrock).
-Without a ledger it returns its inputs unchanged, so bodies are byte-identical to before. It
-throws before any network call for a ledger that contradicts `tools` or lists changes out of
-message order, for a `tools` entry with any field besides a description and an input schema
-(`execute`, `needsApproval`, `strict`, provider options or a provider tool type would otherwise be
-dropped silently), or for a change that `canPlaceToolChanges` rejects: not right after a user turn
-(tool results count, system messages between are skipped, and an assistant turn never counts,
-even one paused on a server tool result), not followed by an assistant message or the end, or
-between a tool call and its result. That check counts only messages the SDK surely sends (an assistant message with text or a client tool call,
-not one holding only reasoning or provider-executed tool calls and results, which the SDK may have
-no block for), so a doubtful position costs the host a fresh start, not a provider error.
+decides (including after an inline function replacement, whose original declaration stays in
+`tools`) and a withdrawn tool has none. It sets `toolOrder` to baseline names, then hosted names
+(`web_search` when `webSearchBaseline` is `true`), then additions, and inserts each non-empty
+change as an empty `role: "system"` message whose `providerOptions.anthropic.toolChanges` hold
+reference `tool_addition`/`tool_removal` blocks and inline `tool_addition` definitions (`tool`).
+The SDK adds `mid-conversation-system-2026-04-07`, plus `mid-conversation-tool-changes-2026-07-01`
+when a change carries reference blocks and `inline-tools-2026-09-15` when a change contains a
+`define` entry; a request with both kinds of change carries both (in the body's `anthropic_beta`
+on Bedrock). Hosted web search attaches only on routes with hosted-search support (Anthropic and
+Posit AI). Without a ledger it declares `web_search` iff `webSearchEnabled` is `true` on such a
+route and otherwise returns its inputs unchanged, so bodies are
+byte-identical to before. It throws before any network call for a ledger that contradicts `tools`
+or `webSearchEnabled`, lists changes out of message order, defines an undeclared function tool,
+adds `web_search` by reference when `webSearchBaseline` is `false`, defines `web_search` when
+already active, uses hosted `web_search` on a route without it, sends a `tools` entry with any
+field besides a description and an input schema (`execute`, `needsApproval`, `strict`, provider
+options or a provider tool type would otherwise be dropped silently), or places a change that
+`canPlaceToolChanges` rejects: not right after a user turn (tool results count, system messages
+between are skipped, and an assistant turn never counts, even one paused on a server tool
+result), not followed by an assistant message or the end, or between a tool call and its result.
+That check counts only messages the SDK surely sends (an assistant message with text or a client
+tool call, not one holding only reasoning or provider-executed tool calls and results, which the
+SDK may have no block for), so a doubtful position costs the host a fresh start, not a provider
+error.
 
 The five Claude clients (Anthropic, Bedrock `anthropic-messages`, Google Vertex Anthropic,
-Posit AI, Snowflake) pass it their hosted tools (web search on Anthropic and Posit AI, none on the
-others), and it merges them through `mergeProviderTools`, so a hosted tool named like any
-declaration, withdrawn ones included, is rejected. Each calls it before subscribing to
-cancellation, so a rejected request leaves no listener. LiteLLM and the other gateways reach it
-through `AnthropicClient`.
+Posit AI, Snowflake) pass it their hosted tool capability (`anthropicHostedWebSearch(provider)`
+on Anthropic and Posit AI — one shared `webSearch_20250305` definition with `maxUses: 5` feeding
+both baseline `tools` and inline `{ kind: "web_search" }` definitions — and `{}` on the others).
+Hosted-name collision checking covers both `mergeProviderTools` and any web search in the ledger
+or request (`webSearchBaseline`, inline `{ kind: "web_search" }`, or `webSearchEnabled`), so a
+local declaration named `web_search` — withdrawn ones included — is rejected. Each client calls
+it before subscribing to cancellation, so a rejected request leaves no listener. LiteLLM and the
+other gateways reach it through `AnthropicClient`.
 
 `renderingRevision(transport, modelId)` (`src/model-clients/rendering-revision.ts`) names the
 body rendering of a Claude transport for a model, for hosts that compare what the provider

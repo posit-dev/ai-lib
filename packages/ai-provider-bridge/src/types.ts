@@ -19,6 +19,7 @@
 
 import type * as ai from "ai";
 import type { ResolvedProviderId } from "ai-config";
+
 export type { ResolvedProviderId };
 
 // Credential types re-exported from ai-credentials/types (single source of truth)
@@ -121,6 +122,39 @@ export function normalizeProtocol(protocol: string | undefined): Protocol | unde
 // ============================================================================
 // Model Info
 // ============================================================================
+
+/**
+ * Discovery evidence stamped on models listed from a LiteLLM gateway's
+ * `/v1/model/info` endpoint. Runtime-only; never persisted.
+ */
+export interface LitellmDiscoveryInfo {
+	/** Normalized `/v1` gateway base URL the `/v1/model/info` listing came from. */
+	readonly discoveryEndpoint: string;
+	/**
+	 * True only when every deployment for this alias in `/v1/model/info` uses a
+	 * pass-through Claude backend (`anthropic/`, `bedrock/`, or
+	 * `bedrock/invoke/`).
+	 */
+	readonly passthrough: boolean;
+}
+
+/** Connect integration template whose gateway routes Anthropic Messages traffic. */
+export type ConnectClaudeTemplate = "anthropic" | "aws";
+
+/**
+ * Discovery-time routing facts stamped by the Posit Connect provider on
+ * discovered Anthropic Messages gateway models. Hosts and core pass this to
+ * `resolveConnectGatewayRouting` rather than parsing gateway URLs themselves.
+ * Runtime-only; never persisted.
+ */
+export interface ConnectGatewayDiscovery {
+	/** Normalized gateway base URL stamped at discovery (no trailing slash). */
+	readonly gatewayBaseUrl: string;
+	/** The Connect integration template (`"anthropic"` or `"aws"`). */
+	readonly template: ConnectClaudeTemplate;
+	/** The transport's rendering revision for the discovered wire model ID. */
+	readonly renderingRevision: string;
+}
 
 /**
  * Information about a language model
@@ -226,6 +260,19 @@ export interface ModelInfo {
 	/** Whether the model requires vLLM-style `chat_template_kwargs` to enable thinking. */
 	requiresChatTemplateKwargs?: boolean;
 	maxContextLength: number;
+
+	/**
+	 * LiteLLM discovery evidence stamped by the LiteLLM model fetcher.
+	 * Absent on configured models and models from other providers.
+	 */
+	litellmDiscovery?: LitellmDiscoveryInfo;
+
+	/**
+	 * Posit Connect gateway routing facts stamped at discovery on Anthropic
+	 * Messages models. Absent on unstamped/configured models, non-Anthropic-Messages
+	 * Connect routes (Bedrock Converse, Mantle), and other providers.
+	 */
+	connectGateway?: ConnectGatewayDiscovery;
 }
 
 // ============================================================================

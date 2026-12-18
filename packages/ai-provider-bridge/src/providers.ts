@@ -16,6 +16,7 @@ export {
 export {
 	fetchConnectIntegrations,
 	registerConnectProvider,
+	resolveConnectGatewayRouting,
 	shapeConnectIntegrations,
 } from "./providers/connect-provider";
 export type {
@@ -24,6 +25,7 @@ export type {
 	ConnectIntegration,
 	ConnectProviderCallbacks,
 } from "./providers/connect-provider";
+export type { ConnectClaudeTemplate, ConnectGatewayDiscovery, LitellmDiscoveryInfo } from "./types";
 export { registerDatabricksProvider } from "./providers/databricks-provider";
 export {
 	registerCustomDeepSeekProvider,
@@ -60,6 +62,7 @@ export type {
 	GoogleVertexSignInCheck,
 } from "./providers/google-vertex-provider";
 export {
+	litellmV1BaseUrl,
 	registerCustomLitellmProvider,
 	registerLitellmProvider,
 } from "./providers/litellm-provider";
@@ -102,10 +105,16 @@ export type { AwsCredentialSource, ResolvedAwsCredentials } from "./aws-credenti
 // Bedrock SSO utilities
 export { isAwsSsoProfileConfigured, parseAwsConfig } from "./providers/bedrock-sso";
 
-// Bedrock transport policy (FIPS/Mantle availability), shared by discovery,
-// inference, and host capability finalization
-export { resolveBedrockTransport } from "./providers/bedrock-transport";
-export type { BedrockTransport } from "./providers/bedrock-transport";
+// Bedrock transport policy (FIPS/Mantle availability) and runtime endpoint
+// resolution, shared by discovery, inference, and host preparation
+export {
+	resolveBedrockRuntimeBaseUrl,
+	resolveBedrockTransport,
+} from "./providers/bedrock-transport";
+export type {
+	BedrockTransport,
+	ResolveBedrockTransportOptions,
+} from "./providers/bedrock-transport";
 
 // Google Vertex display-name and model-classification helpers
 export {

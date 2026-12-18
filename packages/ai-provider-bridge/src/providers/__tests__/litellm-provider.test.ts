@@ -8,7 +8,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
 import type { ModelClientChatParams } from "../../model-clients/ModelClient";
 import type { CancellationToken, Logger } from "../../types";
-import { registerCustomLitellmProvider, registerLitellmProvider } from "../litellm-provider";
+import {
+	litellmV1BaseUrl,
+	registerCustomLitellmProvider,
+	registerLitellmProvider,
+} from "../litellm-provider";
 import { ProviderRegistry } from "../ProviderRegistry";
 
 const logger: Logger = {
@@ -23,7 +27,7 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-async function discoverModels(data: object) {
+async function discoverModels(data: object, baseUrl = "http://localhost:4000") {
 	vi.stubGlobal(
 		"fetch",
 		vi.fn(async () => Response.json(data)),
@@ -33,7 +37,7 @@ async function discoverModels(data: object) {
 	return registry.getModelsForProvider("litellm", {
 		type: "apikey",
 		apiKey: "sk-test",
-		baseUrl: "http://localhost:4000",
+		baseUrl,
 	});
 }
 
@@ -572,5 +576,181 @@ describe("litellm model discovery", () => {
 		expect(model.maxOutputTokens).toBe(16_384);
 		expect(model.supportsImages).toBe(false);
 		expect(model.thinkingEffortLevels).toBeUndefined();
+	});
+
+	it("classifies pass-through Claude backends from litellm_params.model", async () => {
+		const models = await discoverModels({
+			data: [
+				{
+					model_name: "direct-anthropic",
+					litellm_params: { model: "anthropic/claude-sonnet-5-20251101" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-default",
+					litellm_params: { model: "bedrock/us.anthropic.claude-sonnet-4-6-20251001-v1:0" },
+					model_info: { litellm_provider: "bedrock_converse", mode: "chat" },
+				},
+				{
+					model_name: "bedrock-arn",
+					litellm_params: {
+						model:
+							"bedrock/arn:aws:bedrock:us-east-1:123456789012:inference-profile/us.anthropic.claude-sonnet-4-6-v1:0",
+					},
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-invoke",
+					litellm_params: { model: "bedrock/invoke/us.anthropic.claude-sonnet-4-6-20251001-v1:0" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-converse",
+					litellm_params: {
+						model: "bedrock/converse/us.anthropic.claude-sonnet-4-6-20251001-v1:0",
+					},
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-invoke-arn",
+					litellm_params: {
+						model:
+							"bedrock/invoke/arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123",
+					},
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-unknown-subroute",
+					litellm_params: { model: "bedrock/unknown/us.anthropic.claude-sonnet-5-5-v1:0" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-bare-subroute",
+					litellm_params: { model: "bedrock/converse" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-mantle",
+					litellm_params: { model: "bedrock/mantle/openai.gpt-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "vertex-claude",
+					litellm_params: { model: "vertex_ai/claude-sonnet-4@20250514" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "openai-model",
+					litellm_params: { model: "openai/gpt-5-mini" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bare-id",
+					litellm_params: { model: "claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "missing-params",
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "empty-prefix",
+					litellm_params: { model: "bedrock/invoke/" },
+					model_info: { mode: "chat" },
+				},
+			],
+		});
+
+		const byId = new Map(models.map((m) => [m.id, m.litellmDiscovery]));
+		expect(byId.get("direct-anthropic")).toEqual({
+			discoveryEndpoint: "http://localhost:4000/v1",
+			passthrough: true,
+		});
+		expect(byId.get("bedrock-default")?.passthrough).toBe(true);
+		expect(byId.get("bedrock-arn")?.passthrough).toBe(true);
+		expect(byId.get("bedrock-invoke")?.passthrough).toBe(true);
+		expect(byId.get("bedrock-invoke-arn")?.passthrough).toBe(true);
+		expect(byId.get("bedrock-converse")?.passthrough).toBe(false);
+		expect(byId.get("bedrock-unknown-subroute")?.passthrough).toBe(false);
+		expect(byId.get("bedrock-bare-subroute")?.passthrough).toBe(false);
+		expect(byId.get("bedrock-mantle")?.passthrough).toBe(false);
+		expect(byId.get("vertex-claude")?.passthrough).toBe(false);
+		expect(byId.get("openai-model")?.passthrough).toBe(false);
+		expect(byId.get("bare-id")?.passthrough).toBe(false);
+		expect(byId.get("missing-params")?.passthrough).toBe(false);
+		expect(byId.get("empty-prefix")?.passthrough).toBe(false);
+	});
+
+	it("aggregates all deployments sharing an alias and requires every one to be pass-through", async () => {
+		const models = await discoverModels({
+			data: [
+				{
+					model_name: "mixed-converse",
+					litellm_params: { model: "anthropic/claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "mixed-converse",
+					litellm_params: { model: "bedrock/converse/us.anthropic.claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "mixed-vertex",
+					litellm_params: { model: "bedrock/invoke/us.anthropic.claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "mixed-vertex",
+					litellm_params: { model: "vertex_ai/claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "all-passthrough",
+					litellm_params: { model: "anthropic/claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "all-passthrough",
+					litellm_params: { model: "bedrock/invoke/us.anthropic.claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+			],
+		});
+
+		const mixedConverse = models.filter((m) => m.id === "mixed-converse");
+		expect(mixedConverse).toHaveLength(2);
+		expect(mixedConverse.every((m) => m.litellmDiscovery?.passthrough === false)).toBe(true);
+
+		const mixedVertex = models.filter((m) => m.id === "mixed-vertex");
+		expect(mixedVertex).toHaveLength(2);
+		expect(mixedVertex.every((m) => m.litellmDiscovery?.passthrough === false)).toBe(true);
+
+		const allPassthrough = models.filter((m) => m.id === "all-passthrough");
+		expect(allPassthrough).toHaveLength(2);
+		expect(allPassthrough.every((m) => m.litellmDiscovery?.passthrough === true)).toBe(true);
+	});
+
+	it("normalizes discoveryEndpoint to /v1 regardless of trailing slashes or an existing /v1 segment", async () => {
+		const payload = {
+			data: [
+				{
+					model_name: "claude",
+					litellm_params: { model: "anthropic/claude-sonnet-5" },
+					model_info: { mode: "chat" },
+				},
+			],
+		};
+
+		for (const rawBaseUrl of [
+			"http://proxy.example:4000",
+			"http://proxy.example:4000/",
+			"http://proxy.example:4000///",
+			"http://proxy.example:4000/v1",
+			"http://proxy.example:4000/v1/",
+		]) {
+			const [model] = await discoverModels(payload, rawBaseUrl);
+			expect(model.litellmDiscovery?.discoveryEndpoint).toBe("http://proxy.example:4000/v1");
+			expect(litellmV1BaseUrl(rawBaseUrl)).toBe("http://proxy.example:4000/v1");
+		}
 	});
 });

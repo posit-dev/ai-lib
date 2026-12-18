@@ -54,7 +54,7 @@ import { inferLitellmModelProfile } from "ai-config";
 
 import { AnthropicClient } from "../model-clients/AnthropicClient";
 import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../types";
+import type { ApiKeyCredentials, LitellmDiscoveryInfo, Logger, ModelInfo } from "../types";
 import { normalizeProtocol } from "../types";
 import type { ClearableModelFetcher } from "./cached-model-fetcher";
 import { createCachedModelFetcher } from "./cached-model-fetcher";
@@ -64,9 +64,39 @@ import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
  * Resolve the proxy's `/v1` API base from the configured base URL, tolerating
  * a user who already included the version segment.
  */
-function litellmV1BaseUrl(baseUrl: string): string {
+export function litellmV1BaseUrl(baseUrl: string): string {
 	const trimmed = baseUrl.trim().replace(/\/+$/, "");
 	return trimmed.endsWith("/v1") ? trimmed : `${trimmed}/v1`;
+}
+
+/**
+ * A Bedrock model reference LiteLLM sends to InvokeModel unchanged: a model or
+ * inference-profile ID (`<vendor>.<model>`, no `/`) or a Bedrock ARN. Anything
+ * else after `bedrock/` is a LiteLLM sub-route (such as `converse/<id>`, which
+ * translates to Bedrock Converse and drops content-free system messages).
+ */
+function isBedrockModelReference(id: string): boolean {
+	if (/^arn:aws[a-z-]*:bedrock:/.test(id)) return true;
+	return id.includes(".") && !id.includes("/");
+}
+
+/**
+ * Whether a LiteLLM deployment's `litellm_params.model` targets a pass-through
+ * Claude backend: direct Anthropic (`anthropic/<id>`), explicit Bedrock
+ * InvokeModel (`bedrock/invoke/<id>`), or LiteLLM's default Bedrock route
+ * (`bedrock/<id>`). Unrecognized forms are not pass-through.
+ */
+function isLitellmPassthroughBackend(underlyingModel: string | undefined): boolean {
+	if (typeof underlyingModel !== "string") return false;
+	const trimmed = underlyingModel.trim();
+	if (trimmed.startsWith("anthropic/")) {
+		return trimmed.length > "anthropic/".length;
+	}
+	if (!trimmed.startsWith("bedrock/")) {
+		return false;
+	}
+	const rest = trimmed.slice("bedrock/".length);
+	return isBedrockModelReference(rest.startsWith("invoke/") ? rest.slice("invoke/".length) : rest);
 }
 
 // ---------------------------------------------------------------------------
@@ -95,6 +125,7 @@ function toModelInfo(
 	entry: LitellmModelInfoEntry,
 	alias: string,
 	providerId: ResolvedProviderId,
+	litellmDiscovery: LitellmDiscoveryInfo,
 ): ModelInfo {
 	const info = entry.model_info ?? {};
 
@@ -135,19 +166,38 @@ function toModelInfo(
 		...(typeof info.max_output_tokens === "number" && {
 			maxOutputTokens: info.max_output_tokens,
 		}),
+		litellmDiscovery,
 	};
 	return model;
 }
 
 /**
  * Parse a `/v1/model/info` response into chat-capable models, stamped with
- * `providerId` (the built-in `"litellm"` or a custom provider id).
+ * `providerId` (the built-in `"litellm"` or a custom provider id) and the
+ * normalized discovery endpoint plus aggregated per-alias pass-through status.
  */
 function parseLitellmModelInfoResponse(
 	data: unknown,
-	providerId: ResolvedProviderId = "litellm",
+	providerId: ResolvedProviderId,
+	discoveryEndpoint: string,
 ): ModelInfo[] {
-	const entries = (data as { data?: LitellmModelInfoEntry[] }).data ?? [];
+	const raw = (data as { data?: LitellmModelInfoEntry[] }).data;
+	const entries = Array.isArray(raw) ? raw : [];
+
+	// Aggregate across EVERY deployment sharing an alias: LiteLLM routes requests
+	// for `model_name` across all deployments with that name, so an alias is
+	// pass-through only when every one of its deployments uses a pass-through
+	// Claude backend.
+	const passthroughByAlias = new Map<string, boolean>();
+	for (const entry of entries) {
+		const alias = entry.model_name;
+		if (!alias) continue;
+		const previous = passthroughByAlias.get(alias) ?? true;
+		passthroughByAlias.set(
+			alias,
+			previous && isLitellmPassthroughBackend(entry.litellm_params?.model),
+		);
+	}
 
 	const models: ModelInfo[] = [];
 	for (const entry of entries) {
@@ -158,7 +208,12 @@ function parseLitellmModelInfoResponse(
 		// image generation, audio, rerank, ...).
 		const mode = entry.model_info?.mode;
 		if (typeof mode === "string" && mode !== "chat") continue;
-		models.push(toModelInfo(entry, alias, providerId));
+		models.push(
+			toModelInfo(entry, alias, providerId, {
+				discoveryEndpoint,
+				passthrough: passthroughByAlias.get(alias) ?? false,
+			}),
+		);
 	}
 	return models;
 }
@@ -192,7 +247,8 @@ function createLitellmModelFetcher(
 					}
 				: {},
 		requestCoalescer: registry,
-		parseResponse: (data) => parseLitellmModelInfoResponse(data, providerId),
+		parseResponse: (data, credentials) =>
+			parseLitellmModelInfoResponse(data, providerId, litellmV1BaseUrl(credentials.baseUrl ?? "")),
 		fallbackModels: [],
 		logger,
 	});

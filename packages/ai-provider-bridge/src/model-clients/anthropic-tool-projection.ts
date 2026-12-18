@@ -15,6 +15,7 @@
  * an earlier request sent.
  */
 
+import type { AnthropicProvider } from "@ai-sdk/anthropic";
 import type * as ai from "ai";
 import { jsonSchema, type ModelMessage } from "ai";
 
@@ -24,8 +25,44 @@ import type {
 	ToolLedger,
 	ToolLedgerChange,
 	ToolLedgerDeclaration,
+	ToolLedgerDefinition,
 } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
+
+/** Wire name of Anthropic's hosted web search tool. */
+const WEB_SEARCH_TOOL_NAME = "web_search";
+
+/** Maximum number of hosted web searches per request. */
+const WEB_SEARCH_MAX_USES = 5;
+
+type JsonObject = { [key: string]: ai.JSONValue | undefined };
+
+/** The SDK's hosted web search tool. */
+type HostedWebSearchTool = ReturnType<AnthropicProvider["tools"]["webSearch_20250305"]>;
+
+/**
+ * Hosted tools a Claude client can attach. Clients without hosted tools
+ * (Bedrock, Vertex, Snowflake) pass `{}`; clients with Anthropic hosted web
+ * search pass {@link anthropicHostedWebSearch}.
+ */
+export interface AnthropicHostedTools {
+	/**
+	 * Builds the hosted web search tool. Called only for requests that use
+	 * search; its inline `tool_addition` form is derived from the same tool.
+	 */
+	webSearch?: () => HostedWebSearchTool;
+}
+
+/**
+ * Hosted web search for `@ai-sdk/anthropic`-backed clients (Anthropic and
+ * Posit AI), built lazily so search-free requests don't touch
+ * `provider.tools`.
+ */
+export function anthropicHostedWebSearch(
+	provider: Pick<AnthropicProvider, "tools">,
+): AnthropicHostedTools {
+	return { webSearch: () => provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) };
+}
 
 /** What a Claude client hands `streamText` in place of the request's own fields. */
 interface AnthropicToolProjection {
@@ -145,39 +182,50 @@ function* toolParts(message: ModelMessage) {
 /**
  * Project the request's tools and messages for a Claude route.
  *
- * `hostedTools` are the client's provider-defined tools (such as web search),
- * merged into the result; a hosted name that equals a request tool or any
- * declaration, withdrawn ones included, is rejected.
+ * `hostedTools` describes the client's provider-defined tools (hosted web
+ * search on Anthropic and Posit AI; `{}` on routes without hosted tools). A
+ * hosted name that equals a request tool or any declaration — withdrawn ones
+ * included — is rejected whenever hosted search appears anywhere in the request
+ * or ledger.
  *
- * Without a ledger, returns the request's own values, with the hosted tools
- * merged in. With one, returns every declared tool in its declared wording
- * (additions with `deferLoading`), validated by the live tool of the same
- * name, plus the hosted tools; the wire order (baseline names, then hosted
- * names, then additions); and the messages with each change inserted as a
- * system message.
+ * Without a ledger, returns the request's own values, declaring `web_search`
+ * when `webSearchEnabled` is true. With one, returns every declared tool in its
+ * declared wording (additions with `deferLoading`), validated by the live tool
+ * of the same name, plus `web_search` iff `ledger.webSearchBaseline`; the wire
+ * order (baseline names, then hosted names, then additions); and the messages
+ * with each change inserted as a system message carrying reference
+ * `tool_addition`/`tool_removal` blocks and inline `tool_addition` definitions.
  *
- * Throws when the ledger contradicts `tools`, a change can't be placed or a
- * hosted name collides.
+ * Throws when the ledger contradicts `tools` or `webSearchEnabled`, a change
+ * can't be placed, hosted search is used on a route without it, or a hosted
+ * name collides.
  */
 export function projectAnthropicTools(
 	params: Pick<
 		ModelClientChatParams,
-		"tools" | "messages" | "toolLedger" | "allowSystemInMessages"
+		"tools" | "messages" | "toolLedger" | "allowSystemInMessages" | "webSearchEnabled"
 	>,
-	hostedTools: Record<string, ai.Tool>,
+	hostedTools: AnthropicHostedTools,
 ): AnthropicToolProjection {
 	const ledger = params.toolLedger;
 	if (ledger === undefined) {
+		const baselineHostedTools: Record<string, ai.Tool> =
+			params.webSearchEnabled && hostedTools.webSearch !== undefined
+				? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
+				: {};
 		return {
-			tools: withHostedTools(params.tools, hostedTools),
+			tools: withHostedTools(params.tools, baselineHostedTools),
 			toolOrder: undefined,
 			messages: params.messages,
 			allowSystemInMessages: params.allowSystemInMessages,
 		};
 	}
 	const activeTools = params.tools ?? {};
-	validateLedger(ledger, activeTools);
-	const changes = ledger.changes.filter((c) => c.add.length > 0 || c.remove.length > 0);
+	const webSearchEnabled = Boolean(params.webSearchEnabled);
+	validateLedger(ledger, activeTools, webSearchEnabled, hostedTools);
+	const changes = ledger.changes.filter(
+		(c) => c.add.length > 0 || c.remove.length > 0 || c.define.length > 0,
+	);
 	if (!canPlaceToolChanges(params.messages, changes)) {
 		throw new Error(
 			"toolLedger has a change that can't be placed on the Anthropic wire " +
@@ -196,6 +244,10 @@ export function projectAnthropicTools(
 			),
 		]),
 	);
+	const baselineHostedTools: Record<string, ai.Tool> =
+		ledger.webSearchBaseline && hostedTools.webSearch !== undefined
+			? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
+			: {};
 	const baselineNames = ledger.declared.filter((d) => d.baseline).map((d) => d.name);
 	const additionNames = ledger.declared.filter((d) => !d.baseline).map((d) => d.name);
 
@@ -203,7 +255,7 @@ export function projectAnthropicTools(
 	for (let index = 0; index <= params.messages.length; index++) {
 		for (const change of changes) {
 			if (change.messageIndex === index) {
-				messages.push(toolChangeMessage(change));
+				messages.push(toolChangeMessage(change, hostedTools));
 			}
 		}
 		const message = params.messages[index];
@@ -212,13 +264,20 @@ export function projectAnthropicTools(
 		}
 	}
 
+	const projectedTools = withHostedTools(
+		ledger.declared.length > 0 ? tools : undefined,
+		baselineHostedTools,
+	);
 	// The SDK rejects system messages in `messages` unless allowed. Allow the
 	// ones inserted here, but keep refusing a caller's own system messages
 	// when the caller didn't allow them.
 	const callerSendsSystem = params.messages.some((message) => message.role === "system");
 	return {
-		tools: withHostedTools(ledger.declared.length > 0 ? tools : undefined, hostedTools),
-		toolOrder: [...baselineNames, ...Object.keys(hostedTools), ...additionNames],
+		tools: projectedTools,
+		toolOrder:
+			projectedTools !== undefined
+				? [...baselineNames, ...Object.keys(baselineHostedTools), ...additionNames]
+				: undefined,
 		messages,
 		allowSystemInMessages:
 			changes.length > 0 && !callerSendsSystem ? true : params.allowSystemInMessages,
@@ -245,7 +304,84 @@ function wireTool(
 	};
 }
 
-function toolChangeMessage(change: ToolLedgerChange): ModelMessage {
+function toJsonValue(value: unknown): ai.JSONValue | undefined {
+	if (
+		value === null ||
+		typeof value === "string" ||
+		typeof value === "number" ||
+		typeof value === "boolean"
+	) {
+		return value;
+	}
+	if (Array.isArray(value)) {
+		const result: ai.JSONValue[] = [];
+		for (const item of value) {
+			const converted = toJsonValue(item);
+			if (converted !== undefined) {
+				result.push(converted);
+			}
+		}
+		return result;
+	}
+	if (typeof value === "object") {
+		return toJsonObject(value);
+	}
+	return undefined;
+}
+
+/** `value` as JSON, keeping every own key (including `__proto__`) as an own data property. */
+function toJsonObject(value: object): JsonObject {
+	const result: JsonObject = {};
+	for (const [key, entry] of Object.entries(value)) {
+		const converted = toJsonValue(entry);
+		if (converted !== undefined) {
+			Object.defineProperty(result, key, {
+				value: converted,
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
+		}
+	}
+	return result;
+}
+
+function inlineToolChange(
+	definition: ToolLedgerDefinition,
+	hostedTools: AnthropicHostedTools,
+): JsonObject {
+	if (definition.kind === "web_search") {
+		if (hostedTools.webSearch === undefined) {
+			throw new Error(
+				`toolLedger uses hosted "${WEB_SEARCH_TOOL_NAME}", which this route does not support`,
+			);
+		}
+		const sdkTool = hostedTools.webSearch();
+		return {
+			type: "tool_addition",
+			tool: {
+				type: "provider",
+				id: sdkTool.id,
+				name: WEB_SEARCH_TOOL_NAME,
+				args: toJsonObject(sdkTool.args),
+			},
+		};
+	}
+	return {
+		type: "tool_addition",
+		tool: {
+			type: "function",
+			name: definition.name,
+			description: definition.description,
+			inputSchema: toJsonObject(definition.inputSchema),
+		},
+	};
+}
+
+function toolChangeMessage(
+	change: ToolLedgerChange,
+	hostedTools: AnthropicHostedTools,
+): ModelMessage {
 	return {
 		role: "system",
 		content: "",
@@ -253,6 +389,7 @@ function toolChangeMessage(change: ToolLedgerChange): ModelMessage {
 			anthropic: {
 				toolChanges: [
 					...change.add.map((toolName) => ({ type: "tool_addition", toolName })),
+					...change.define.map((definition) => inlineToolChange(definition, hostedTools)),
 					...change.remove.map((toolName) => ({ type: "tool_removal", toolName })),
 				],
 			},
@@ -280,14 +417,16 @@ function unsupportedFields(tool: AiToolWithJsonSchema): string[] {
 }
 
 /**
- * Check the ledger against itself and the active `tools`, so a contradiction
- * fails here with a clear message rather than as a provider 400 or a dropped
- * tool field. Changes are folded in the order they render, so the checked
- * tool set is the sent one.
+ * Check the ledger against itself, the active `tools`, `webSearchEnabled`, and
+ * the route's hosted tool capability, so a contradiction fails here with a
+ * clear message rather than as a provider 400 or a dropped tool field. Changes
+ * are folded in the order they render, so the checked tool set is the sent one.
  */
 function validateLedger(
 	ledger: ToolLedger,
 	activeTools: Record<string, AiToolWithJsonSchema>,
+	webSearchEnabled: boolean,
+	hostedTools: AnthropicHostedTools,
 ): void {
 	for (const [name, tool] of Object.entries(activeTools)) {
 		const unsupported = unsupportedFields(tool);
@@ -305,7 +444,36 @@ function validateLedger(
 		}
 		declared.add(name);
 	}
+
+	const hasInlineWebSearch = ledger.changes.some((change) =>
+		change.define.some((definition) => definition.kind === "web_search"),
+	);
+	const webSearchInLedger =
+		ledger.webSearchBaseline ||
+		hasInlineWebSearch ||
+		(!declared.has(WEB_SEARCH_TOOL_NAME) &&
+			ledger.changes.some(
+				(change) =>
+					change.add.includes(WEB_SEARCH_TOOL_NAME) || change.remove.includes(WEB_SEARCH_TOOL_NAME),
+			));
+	const webSearchUsed = webSearchInLedger || webSearchEnabled;
+
+	if (webSearchUsed && declared.has(WEB_SEARCH_TOOL_NAME)) {
+		throw new Error(
+			`Cannot attach provider tool "${WEB_SEARCH_TOOL_NAME}": the toolLedger already declares ` +
+				`a local tool named "${WEB_SEARCH_TOOL_NAME}". Rename the local tool or disable the provider tool.`,
+		);
+	}
+	if (webSearchUsed && hostedTools.webSearch === undefined) {
+		throw new Error(
+			`toolLedger uses hosted "${WEB_SEARCH_TOOL_NAME}", which this route does not support`,
+		);
+	}
+
 	const active = new Set(ledger.declared.filter((d) => d.baseline).map((d) => d.name));
+	const webSearchDeclared = ledger.webSearchBaseline;
+	let webSearchActive = ledger.webSearchBaseline;
+
 	let previousIndex = -Infinity;
 	for (const change of ledger.changes) {
 		if (change.messageIndex < previousIndex) {
@@ -315,23 +483,69 @@ function validateLedger(
 			);
 		}
 		previousIndex = change.messageIndex;
+
+		const addedInChange = new Set<string>();
 		for (const name of change.add) {
-			if (!declared.has(name) || active.has(name)) {
-				throw new Error(`toolLedger adds "${name}", which is undeclared or already active`);
+			if (webSearchUsed && name === WEB_SEARCH_TOOL_NAME) {
+				if (!webSearchDeclared || webSearchActive) {
+					throw new Error(`toolLedger adds "${name}", which is undeclared or already active`);
+				}
+				webSearchActive = true;
+			} else {
+				if (!declared.has(name) || active.has(name)) {
+					throw new Error(`toolLedger adds "${name}", which is undeclared or already active`);
+				}
+				active.add(name);
 			}
-			active.add(name);
+			addedInChange.add(name);
 		}
+
+		const definedInChange = new Set<string>();
+		for (const definition of change.define) {
+			if (definition.kind === "web_search") {
+				if (webSearchActive) {
+					throw new Error(`toolLedger defines "${WEB_SEARCH_TOOL_NAME}", which is already active`);
+				}
+				webSearchActive = true;
+			} else {
+				if (!declared.has(definition.name)) {
+					throw new Error(`toolLedger defines "${definition.name}", which is not declared`);
+				}
+				if (addedInChange.has(definition.name) || definedInChange.has(definition.name)) {
+					throw new Error(
+						`toolLedger defines "${definition.name}" more than once or alongside an add in the same change`,
+					);
+				}
+				definedInChange.add(definition.name);
+				active.add(definition.name);
+			}
+		}
+
 		for (const name of change.remove) {
-			if (!active.delete(name)) {
-				throw new Error(`toolLedger removes "${name}", which is not active`);
+			if (webSearchUsed && name === WEB_SEARCH_TOOL_NAME) {
+				if (!webSearchActive) {
+					throw new Error(`toolLedger removes "${name}", which is not active`);
+				}
+				webSearchActive = false;
+			} else {
+				if (!active.delete(name)) {
+					throw new Error(`toolLedger removes "${name}", which is not active`);
+				}
 			}
 		}
 	}
+
 	const activeNames = Object.keys(activeTools);
 	if (activeNames.length !== active.size || activeNames.some((name) => !active.has(name))) {
 		throw new Error(
 			`toolLedger's active tools [${[...active].join(", ")}] differ from tools ` +
 				`[${activeNames.join(", ")}]`,
+		);
+	}
+	if (webSearchActive !== webSearchEnabled) {
+		throw new Error(
+			`toolLedger's web search state (${webSearchActive}) differs from webSearchEnabled ` +
+				`(${webSearchEnabled})`,
 		);
 	}
 }
