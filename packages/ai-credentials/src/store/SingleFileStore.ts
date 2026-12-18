@@ -247,7 +247,10 @@ export class SingleFileStore {
 				this.logger?.debug(`[SingleFileStore] Started watching: ${this.filePath}`);
 				resolveReady();
 			})
-			.catch(rejectReady);
+			.catch((error: unknown) => {
+				for (const watcher of watchers.splice(0)) watcher.close();
+				rejectReady(error);
+			});
 
 		// Keep initialization failures handled for callers that only use the
 		// Disposable API, while preserving rejection for callers awaiting ready.
