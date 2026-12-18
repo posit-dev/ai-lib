@@ -383,8 +383,8 @@ export class AcquisitionEngine {
 		const response = await postForm(
 			config.deviceAuthorizationEndpoint,
 			{
-				scope: config.scope,
-				client_id: config.clientId,
+				...(config.scope !== undefined ? { scope: config.scope } : {}),
+				...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
 			},
 			attempt.controller.signal,
 		);
@@ -522,8 +522,8 @@ export class AcquisitionEngine {
 					config.tokenEndpoint,
 					{
 						grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-						client_id: config.clientId,
-						scope: config.scope,
+						...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
+						...(config.scope !== undefined ? { scope: config.scope } : {}),
 						device_code: deviceCode,
 					},
 					attempt.controller.signal,
@@ -611,7 +611,7 @@ export class AcquisitionEngine {
 						config.tokenEndpoint,
 						{
 							grant_type: "refresh_token",
-							client_id: config.clientId,
+							...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
 							refresh_token: current.refreshToken,
 							...(config.scope ? { scope: config.scope } : {}),
 						},
