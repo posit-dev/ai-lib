@@ -13,6 +13,7 @@ import type {
 	AuthenticationAttemptOutcome,
 	AuthenticationStartResult,
 } from "./CredentialProvider.js";
+import { isLoopbackHost } from "./oauth-discovery.js";
 import type { DeviceAuthInfo, Logger, ProviderCredentials, TokenData } from "./types/index.js";
 
 interface TokenResponse {
@@ -383,15 +384,15 @@ export class AcquisitionEngine {
 		const response = await postForm(
 			config.deviceAuthorizationEndpoint,
 			{
-				scope: config.scope,
-				client_id: config.clientId,
+				...(config.scope !== undefined ? { scope: config.scope } : {}),
+				...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
 			},
 			attempt.controller.signal,
 		);
 		const data = await readObject(response, "Device authorization");
 		const userCode = requiredString(data, "user_code");
-		const verificationUri = requiredString(data, "verification_uri");
-		const verificationUriComplete = requiredString(data, "verification_uri_complete");
+		const verificationUri = requiredBrowserUrl(data, "verification_uri");
+		const verificationUriComplete = requiredBrowserUrl(data, "verification_uri_complete");
 		const deviceCode = requiredString(data, "device_code");
 		const interval = requiredPositiveNumber(data, "interval");
 		const expiresIn = requiredPositiveNumber(data, "expires_in");
@@ -522,8 +523,8 @@ export class AcquisitionEngine {
 					config.tokenEndpoint,
 					{
 						grant_type: "urn:ietf:params:oauth:grant-type:device_code",
-						client_id: config.clientId,
-						scope: config.scope,
+						...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
+						...(config.scope !== undefined ? { scope: config.scope } : {}),
 						device_code: deviceCode,
 					},
 					attempt.controller.signal,
@@ -611,7 +612,7 @@ export class AcquisitionEngine {
 						config.tokenEndpoint,
 						{
 							grant_type: "refresh_token",
-							client_id: config.clientId,
+							...(config.clientId !== undefined ? { client_id: config.clientId } : {}),
 							refresh_token: current.refreshToken,
 							...(config.scope ? { scope: config.scope } : {}),
 						},
@@ -1046,6 +1047,25 @@ async function safeObject(response: Response): Promise<Record<string, unknown>> 
 function requiredString(value: Record<string, unknown>, key: string): string {
 	const field = value[key];
 	if (typeof field !== "string" || field.length === 0) throw new Error(`malformed_${key}`);
+	return field;
+}
+
+/**
+ * A URL from the server that hosts open in a browser: https (http only on a
+ * loopback host) and no userinfo, so a server can't hand them a local file,
+ * another scheme's handler or a misleading host.
+ */
+function requiredBrowserUrl(value: Record<string, unknown>, key: string): string {
+	const field = requiredString(value, key);
+	let url: URL;
+	try {
+		url = new URL(field);
+	} catch {
+		throw new Error(`malformed_${key}`);
+	}
+	const secure =
+		url.protocol === "https:" || (url.protocol === "http:" && isLoopbackHost(url.hostname));
+	if (!secure || url.username !== "" || url.password !== "") throw new Error(`malformed_${key}`);
 	return field;
 }
 

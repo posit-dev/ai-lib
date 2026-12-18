@@ -177,13 +177,21 @@ whole permission step is skipped on Windows.
 
 ### File watching
 
-`watch(handler)` uses `chokidar` with a 200ms debounce to coalesce rapid edits,
-and `awaitWriteFinish` (100ms stability, 50ms poll) plus listening to both
-`change` and `add` events so the temp-file+rename atomic-write pattern is
-detected reliably. It ensures the file exists before watching, logs initialization
-failures for disposable-only callers, and returns a `WatchHandle` whose `ready`
-promise settles when chokidar is listening. `dispose()` clears the debounce timer,
-closes the watcher, and also settles readiness if disposal wins the startup race.
+`watch(handler)` uses Node's `fs.watch` on the store's parent directory,
+filtered to the store's file name (sibling temp files and the lock directory
+are ignored), plus a second `fs.watch` on the file itself, with a 200ms debounce
+to coalesce rapid edits. The directory watch is what survives atomic writes:
+each temp-file+rename replaces the file's inode, and a watch on the file alone
+stays bound to the replaced inode. (chokidar watched the file and re-armed on
+inode change, but its 5ms per-file event throttle dropped the second of two
+back-to-back renames, leaving it bound to a dead inode for good.) The file watch
+covers startup: on macOS the directory watch is FSEvents-backed and starts
+listening asynchronously, a few ms after `fs.watch` returns, while the file
+watch (kqueue) listens at once. It ensures the file exists before watching,
+logs initialization failures for disposable-only callers, and returns a
+`WatchHandle` whose `ready` promise settles once both watches are created.
+`dispose()` clears the debounce timer, closes the watches, and also settles
+readiness if disposal wins the startup race.
 
 ### Corruption tolerance
 
@@ -231,7 +239,7 @@ directories (`0o700`) and an empty `{}` file (`0o600`).
 - **Leaf dependency** — no imports from sibling packages or host apps.
 - **`/types` is browser-safe** — zero platform, Node, or SDK dependencies. Only
   local relative imports.
-- **`/store` is Node-only** — uses `fs`, `path`, `os`, `chokidar`, `proper-lockfile`.
+- **`/store` is Node-only** — uses `fs`, `path`, `os`, `proper-lockfile`.
 - **`/types` and `/store` do not cross-import** — they are independent entrypoints
   with no internal dependency edges.
 - **Generic, not opinionated** — store types live on `get`/`set`, not the class;

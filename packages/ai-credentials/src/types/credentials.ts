@@ -75,6 +75,18 @@ export interface ApiKeyCredentials {
 	 * `PORTKEY_KEY_TYPES` by the shape guard.
 	 */
 	portkey?: { keyType: PortkeyCredentialKeyType };
+	/**
+	 * Anthropic only. Present iff `apiKey` holds a Claude apps gateway access
+	 * token, which goes out as `Authorization: Bearer`. Every request made
+	 * with it starts at `gateway.apiBaseUrl`, in place of `baseUrl` or any
+	 * per-request routing URL, so configuration cannot send the token
+	 * elsewhere. Set by the host's gateway sign-in when it shapes the token.
+	 *
+	 * Synthesized at credential-resolution time and never persisted: the
+	 * credential store builds its records from `CredentialSourceInput`, which
+	 * has no such field, so the on-disk credential format is unaffected.
+	 */
+	anthropic?: { gateway: { apiBaseUrl: string } };
 }
 
 /** What a Portkey API key is. Mirrors ai-config's `PortkeyKeyType` (shape guard). */

@@ -10,8 +10,8 @@
  * file watching.
  *
  * This package is a leaf dependency — it imports nothing from `@assistant/*`,
- * `ai-config`, `ai-provider-bridge`, or any SDK. Its only runtime deps are
- * `chokidar` (file watching) and `proper-lockfile` (cross-process locking).
+ * `ai-config`, `ai-provider-bridge`, or any SDK. Its only runtime dep is
+ * `proper-lockfile` (cross-process locking).
  *
  * The store is type-parametric: callers provide their own value types via
  * `get<T>()` / `set<T>()`. Credential meaning (OAuth refresh, auth status,

@@ -434,6 +434,28 @@ describe("SingleFileStore", () => {
 
 			watcher.dispose();
 		});
+
+		it("keeps firing after back-to-back atomic writes", async () => {
+			await store.set("initial", "value");
+			const handler = vi.fn();
+			const watcher = store.watch(handler);
+			await watcher.ready;
+
+			// Each set() replaces the file by rename. A watcher bound to the
+			// file's inode lost track of the file when renames landed together.
+			for (let i = 0; i < 5; i++) {
+				await store.set(`burst-${i}`, i);
+			}
+			await vi.waitFor(() => expect(handler).toHaveBeenCalled(), { timeout: 4000 });
+
+			const callsAfterBurst = handler.mock.calls.length;
+			await store.set("later", "value");
+			await vi.waitFor(() => expect(handler.mock.calls.length).toBeGreaterThan(callsAfterBurst), {
+				timeout: 4000,
+			});
+
+			watcher.dispose();
+		}, 15000);
 	});
 
 	// ========================================================================

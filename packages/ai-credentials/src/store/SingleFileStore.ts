@@ -23,14 +23,13 @@
  * `get<T>()` / `set<T>()`.
  *
  * Invariant: no imports from `@assistant/*`, `ai-config`, `ai-provider-bridge`,
- * or any SDK package. Dependencies are limited to `fs`/`path` + `chokidar` +
+ * or any SDK package. Dependencies are limited to `fs`/`path` +
  * `proper-lockfile`.
  */
 
-import { promises as fs } from "fs";
+import { watch as fsWatch, promises as fs, type FSWatcher } from "fs";
 import * as path from "path";
 
-import { watch as chokidarWatch, type FSWatcher } from "chokidar";
 import lockfile from "proper-lockfile";
 
 import type { LoggerLike, SingleFileStoreConfig, WatchHandle } from "./types.js";
@@ -179,11 +178,15 @@ export class SingleFileStore {
 
 	/**
 	 * Watch the store file for changes. The returned handle remains compatible
-	 * with `Disposable`; its `ready` promise resolves once chokidar is listening.
+	 * with `Disposable`; its `ready` promise resolves once the watcher is
+	 * listening.
 	 *
-	 * Uses chokidar with `awaitWriteFinish` to correctly handle the atomic
-	 * write pattern (temp file + rename). Fires on both `change` and `add`
-	 * events since the rename may appear as an add.
+	 * Watches the parent directory, filtered to the store's file name: every
+	 * atomic write (temp file + rename) replaces the file, and a watch on the
+	 * file alone stays bound to the replaced copy. The file itself is watched
+	 * too because on macOS the directory watch starts listening shortly after
+	 * it is created, while the file watch is listening at once, so `ready`
+	 * holds. Events from both are debounced into one call per burst.
 	 *
 	 * @param handler - Called when the store file is modified externally.
 	 * @returns Watch handle that exposes readiness and stops the watcher on disposal.
@@ -191,7 +194,7 @@ export class SingleFileStore {
 	watch(handler: () => void): WatchHandle {
 		let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 		let disposed = false;
-		let watcher: FSWatcher | undefined;
+		const watchers: FSWatcher[] = [];
 		let readySettled = false;
 		let resolveReady!: () => void;
 		let rejectReady!: (error: unknown) => void;
@@ -225,31 +228,29 @@ export class SingleFileStore {
 					return;
 				}
 
-				watcher = chokidarWatch(this.filePath, {
-					persistent: true,
-					ignoreInitial: true,
-					awaitWriteFinish: {
-						stabilityThreshold: 100,
-						pollInterval: 50,
-					},
+				const fileName = path.basename(this.filePath);
+				const watchPath = (target: string, onEvent: (changed: string | null) => void) => {
+					const watcher = fsWatch(target, { persistent: true }, (_event, changed) =>
+						onEvent(changed),
+					);
+					watcher.on("error", (error) => {
+						this.logger?.warn(`[SingleFileStore] File watcher error: ${error}`);
+					});
+					watchers.push(watcher);
+				};
+				watchPath(path.dirname(this.filePath), (changed) => {
+					// Skip siblings such as the write's temp file and the lock
+					// directory. Node may omit the name; treat that as a change.
+					if (changed === null || changed === fileName) debouncedHandler();
 				});
-
-				// Atomic renames may be reported as an add instead of a change.
-				watcher.on("all", (eventName) => {
-					if (eventName === "change" || eventName === "add") {
-						debouncedHandler();
-					}
-				});
-				watcher.once("ready", () => {
-					this.logger?.debug(`[SingleFileStore] Started watching: ${this.filePath}`);
-					resolveReady();
-				});
-				watcher.on("error", (error) => {
-					this.logger?.warn(`[SingleFileStore] File watcher error: ${error}`);
-					rejectReady(error);
-				});
+				watchPath(this.filePath, debouncedHandler);
+				this.logger?.debug(`[SingleFileStore] Started watching: ${this.filePath}`);
+				resolveReady();
 			})
-			.catch(rejectReady);
+			.catch((error: unknown) => {
+				for (const watcher of watchers.splice(0)) watcher.close();
+				rejectReady(error);
+			});
 
 		// Keep initialization failures handled for callers that only use the
 		// Disposable API, while preserving rejection for callers awaiting ready.
@@ -265,7 +266,7 @@ export class SingleFileStore {
 				disposed = true;
 				if (debounceTimer) clearTimeout(debounceTimer);
 				resolveReady();
-				void watcher?.close();
+				for (const watcher of watchers) watcher.close();
 			},
 		};
 	}

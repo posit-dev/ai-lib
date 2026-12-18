@@ -56,3 +56,9 @@ export {
 export type { DatabricksOidcEndpoints } from "./databricks-oauth.js";
 export { createConnectDeviceCodeGrantResolver, normalizeConnectBaseUrl } from "./connect-oauth.js";
 export type { ConnectDeviceCodeGrant, ConnectDeviceCodeGrantResolver } from "./connect-oauth.js";
+export {
+	anthropicGatewayApiBaseUrl,
+	anthropicGatewayIssuerForApiBase,
+	createAnthropicGatewayDeviceCodeGrantResolver,
+	normalizeAnthropicGatewayUrl,
+} from "./anthropic-gateway-oauth.js";

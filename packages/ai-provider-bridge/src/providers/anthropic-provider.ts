@@ -26,7 +26,12 @@ const SUPPLEMENTAL_MODELS: ReadonlyArray<{ id: string; name: string }> = [
 ];
 
 /** Build a `ModelInfo` for an Anthropic model, enriched with inferred capabilities. */
-function buildAnthropicModel(providerId: ResolvedProviderId, id: string, name: string): ModelInfo {
+function buildAnthropicModel(
+	providerId: ResolvedProviderId,
+	id: string,
+	name: string,
+	supportsWebSearch: boolean,
+): ModelInfo {
 	const capabilities = getAnthropicModelCapabilities(id);
 	return {
 		id,
@@ -49,9 +54,34 @@ function buildAnthropicModel(providerId: ResolvedProviderId, id: string, name: s
 		maxContextLength: 200000,
 		// Spread Anthropic capabilities (family, token limits, thinking effort)
 		...capabilities,
-		// Direct Anthropic models always support provider-native web search
-		supportsWebSearch: true,
+		supportsWebSearch,
 	};
+}
+
+/**
+ * The API base of a Claude apps gateway when `credentials` hold a gateway
+ * token. Every request made with that token goes there, with Bearer auth,
+ * whatever `baseUrl` or per-request URL says.
+ */
+function gatewayApiBaseUrl(credentials: ApiKeyCredentials): string | undefined {
+	return credentials.anthropic?.gateway.apiBaseUrl;
+}
+
+/** Bearer for a gateway token, `x-api-key` for a key, nothing for an empty (anonymous) key. */
+function authHeaders(credentials: ApiKeyCredentials): Record<string, string> {
+	if (gatewayApiBaseUrl(credentials) !== undefined) {
+		return { Authorization: `Bearer ${credentials.apiKey}` };
+	}
+	return credentials.apiKey !== "" ? { "x-api-key": credentials.apiKey } : {};
+}
+
+function modelsUrl(credentials: ApiKeyCredentials): string {
+	const base = normalizeProviderBaseUrl(
+		gatewayApiBaseUrl(credentials) ?? credentials.baseUrl,
+		ANTHROPIC_HOST,
+		ANTHROPIC_API_VERSION,
+	);
+	return `${base}/models`;
 }
 
 function createAnthropicModelFetcher(
@@ -62,35 +92,34 @@ function createAnthropicModelFetcher(
 ) {
 	return createCachedModelFetcher<ApiKeyCredentials>({
 		providerId,
-		resolveUrl: (credentials) => {
-			const base = normalizeProviderBaseUrl(
-				credentials.baseUrl,
-				ANTHROPIC_HOST,
-				ANTHROPIC_API_VERSION,
-			);
-			return `${base}/models`;
-		},
+		resolveUrl: modelsUrl,
+		// A gateway and an API key on the same URL list different models.
+		cacheKey: (credentials) =>
+			`${gatewayApiBaseUrl(credentials) ? "gateway" : "api-key"}\n${modelsUrl(credentials)}`,
 		// An empty-string key is the canonical anonymous signal (auth-less
 		// custom providers whose endpoint needs no key, e.g. an
 		// SSO-authenticating proxy): discovery proceeds without a credential
 		// header. Only a MISSING key falls back to the static model list.
 		hasCredentials: (credentials) => typeof credentials.apiKey === "string",
 		createHeaders: (credentials) => ({
-			...(credentials.apiKey !== "" ? { "x-api-key": credentials.apiKey } : {}),
+			...authHeaders(credentials),
 			"anthropic-version": "2023-06-01",
 		}),
 		requestCoalescer: registry,
-		parseResponse: (data: unknown) => {
+		parseResponse: (data: unknown, credentials) => {
 			const typedData = data as { data: Array<{ id: string; display_name: string }> };
+			// A gateway lists exactly what it serves, and doesn't offer
+			// Anthropic's hosted web search.
+			const gateway = gatewayApiBaseUrl(credentials) !== undefined;
 			const models = typedData.data.map((model) =>
-				buildAnthropicModel(providerId, model.id, model.display_name),
+				buildAnthropicModel(providerId, model.id, model.display_name, !gateway),
 			);
 			// Append documented models the endpoint doesn't return yet, skipping
 			// any that the live list already includes.
-			if (includeHostedModels) {
+			if (includeHostedModels && !gateway) {
 				for (const supplemental of SUPPLEMENTAL_MODELS) {
 					if (!models.some((model) => model.id === supplemental.id)) {
-						models.push(buildAnthropicModel(providerId, supplemental.id, supplemental.name));
+						models.push(buildAnthropicModel(providerId, supplemental.id, supplemental.name, true));
 					}
 				}
 			}
@@ -105,6 +134,17 @@ function createAnthropicClientFactory(logger: Logger): ClientFactory {
 	return (credentials) => {
 		if (credentials.type !== "apikey") {
 			throw new Error(`Anthropic provider requires API key credentials, got: ${credentials.type}`);
+		}
+		const gatewayBaseUrl = gatewayApiBaseUrl(credentials);
+		if (gatewayBaseUrl !== undefined) {
+			const client = new AnthropicClient(
+				{ authToken: credentials.apiKey },
+				gatewayBaseUrl,
+				credentials.customHeaders,
+				logger,
+			);
+			// A model route's per-request URL must not send the token elsewhere.
+			return { chat: (params) => client.chat({ ...params, baseUrl: gatewayBaseUrl }) };
 		}
 		return new AnthropicClient(
 			{ apiKey: credentials.apiKey },

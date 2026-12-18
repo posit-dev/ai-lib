@@ -70,8 +70,16 @@ export type OAuthGrantConfig =
 	| {
 			grantType: "device-code";
 			credentialBaseUrl?: string;
-			clientId: string;
-			scope: string;
+			/**
+			 * Absent for servers that take no `client_id` (a Claude apps
+			 * gateway); then no request carries one.
+			 */
+			clientId?: string;
+			/**
+			 * Absent means device and polling requests carry no `scope`; an
+			 * empty string is still sent.
+			 */
+			scope?: string;
 			deviceAuthorizationEndpoint: string;
 			tokenEndpoint: string;
 	  }
@@ -101,7 +109,7 @@ export type CredentialSourceContext =
 	| {
 			type: "oauth-device";
 			origin: "stored" | "implicit";
-			/** Server a stored device-code sign-in targets (Posit Connect). */
+			/** Server a stored device-code sign-in targets (Posit Connect, a Claude apps gateway). */
 			serverUrl?: string;
 	  }
 	| { type: "oauth-u2m"; origin: "stored"; workspaceHost: string }
