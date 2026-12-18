@@ -70,24 +70,21 @@ export function litellmV1BaseUrl(baseUrl: string): string {
 }
 
 /**
- * LiteLLM Bedrock sub-route prefixes that do NOT pass Anthropic Messages
- * requests through to Bedrock InvokeModel (e.g. `bedrock/converse/<id>`
+ * A Bedrock model reference LiteLLM sends to InvokeModel unchanged: a model or
+ * inference-profile ID (`<vendor>.<model>`, no `/`) or a Bedrock ARN. Anything
+ * else after `bedrock/` is a LiteLLM sub-route (such as `converse/<id>`, which
  * translates to Bedrock Converse and drops content-free system messages).
  */
-const NON_INVOKE_BEDROCK_SUBROUTES = new Set([
-	"converse",
-	"mantle",
-	"agentcore",
-	"async_invoke",
-	"batch",
-]);
+function isBedrockModelReference(id: string): boolean {
+	if (/^arn:aws[a-z-]*:bedrock:/.test(id)) return true;
+	return id.includes(".") && !id.includes("/");
+}
 
 /**
  * Whether a LiteLLM deployment's `litellm_params.model` targets a pass-through
  * Claude backend: direct Anthropic (`anthropic/<id>`), explicit Bedrock
  * InvokeModel (`bedrock/invoke/<id>`), or LiteLLM's default Bedrock route
- * (`bedrock/<id>`, excluding non-invoke Bedrock sub-routes like
- * `bedrock/converse/<id>`).
+ * (`bedrock/<id>`). Unrecognized forms are not pass-through.
  */
 function isLitellmPassthroughBackend(underlyingModel: string | undefined): boolean {
 	if (typeof underlyingModel !== "string") return false;
@@ -99,16 +96,7 @@ function isLitellmPassthroughBackend(underlyingModel: string | undefined): boole
 		return false;
 	}
 	const rest = trimmed.slice("bedrock/".length);
-	if (rest.length === 0) return false;
-	if (rest.startsWith("invoke/")) {
-		return rest.length > "invoke/".length;
-	}
-	const slash = rest.indexOf("/");
-	if (slash !== -1) {
-		return !NON_INVOKE_BEDROCK_SUBROUTES.has(rest.slice(0, slash).toLowerCase());
-	}
-	const lower = rest.toLowerCase();
-	return lower !== "invoke" && !NON_INVOKE_BEDROCK_SUBROUTES.has(lower);
+	return isBedrockModelReference(rest.startsWith("invoke/") ? rest.slice("invoke/".length) : rest);
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +125,7 @@ function toModelInfo(
 	entry: LitellmModelInfoEntry,
 	alias: string,
 	providerId: ResolvedProviderId,
-	litellmDiscovery: LitellmDiscoveryInfo | undefined,
+	litellmDiscovery: LitellmDiscoveryInfo,
 ): ModelInfo {
 	const info = entry.model_info ?? {};
 
@@ -178,7 +166,7 @@ function toModelInfo(
 		...(typeof info.max_output_tokens === "number" && {
 			maxOutputTokens: info.max_output_tokens,
 		}),
-		...(litellmDiscovery !== undefined && { litellmDiscovery }),
+		litellmDiscovery,
 	};
 	return model;
 }

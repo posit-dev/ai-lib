@@ -612,6 +612,24 @@ describe("litellm model discovery", () => {
 					model_info: { mode: "chat" },
 				},
 				{
+					model_name: "bedrock-invoke-arn",
+					litellm_params: {
+						model:
+							"bedrock/invoke/arn:aws:bedrock:us-east-1:123456789012:application-inference-profile/abc123",
+					},
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-unknown-subroute",
+					litellm_params: { model: "bedrock/unknown/us.anthropic.claude-sonnet-5-5-v1:0" },
+					model_info: { mode: "chat" },
+				},
+				{
+					model_name: "bedrock-bare-subroute",
+					litellm_params: { model: "bedrock/converse" },
+					model_info: { mode: "chat" },
+				},
+				{
 					model_name: "bedrock-mantle",
 					litellm_params: { model: "bedrock/mantle/openai.gpt-5" },
 					model_info: { mode: "chat" },
@@ -651,7 +669,10 @@ describe("litellm model discovery", () => {
 		expect(byId.get("bedrock-default")?.passthrough).toBe(true);
 		expect(byId.get("bedrock-arn")?.passthrough).toBe(true);
 		expect(byId.get("bedrock-invoke")?.passthrough).toBe(true);
+		expect(byId.get("bedrock-invoke-arn")?.passthrough).toBe(true);
 		expect(byId.get("bedrock-converse")?.passthrough).toBe(false);
+		expect(byId.get("bedrock-unknown-subroute")?.passthrough).toBe(false);
+		expect(byId.get("bedrock-bare-subroute")?.passthrough).toBe(false);
 		expect(byId.get("bedrock-mantle")?.passthrough).toBe(false);
 		expect(byId.get("vertex-claude")?.passthrough).toBe(false);
 		expect(byId.get("openai-model")?.passthrough).toBe(false);

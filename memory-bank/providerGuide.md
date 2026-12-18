@@ -287,9 +287,11 @@ decides (including after an inline function replacement, whose original declarat
 change as an empty `role: "system"` message whose `providerOptions.anthropic.toolChanges` hold
 reference `tool_addition`/`tool_removal` blocks and inline `tool_addition` definitions (`tool`).
 The SDK adds `mid-conversation-system-2026-04-07`, plus `mid-conversation-tool-changes-2026-07-01`
-for reference-only changes and `inline-tools-2026-09-15` only when a change contains a `define`
-entry (in the body's `anthropic_beta` on Bedrock). Without a ledger it declares `web_search` iff
-`webSearchEnabled` is `true` and otherwise returns its inputs unchanged, so bodies are
+when a change carries reference blocks and `inline-tools-2026-09-15` when a change contains a
+`define` entry; a request with both kinds of change carries both (in the body's `anthropic_beta`
+on Bedrock). Hosted web search attaches only on routes with hosted-search support (Anthropic and
+Posit AI). Without a ledger it declares `web_search` iff `webSearchEnabled` is `true` on such a
+route and otherwise returns its inputs unchanged, so bodies are
 byte-identical to before. It throws before any network call for a ledger that contradicts `tools`
 or `webSearchEnabled`, lists changes out of message order, defines an undeclared function tool,
 adds `web_search` by reference when `webSearchBaseline` is `false`, defines `web_search` when

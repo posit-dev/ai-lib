@@ -445,6 +445,10 @@ function integrationLabel(integration: ConnectIntegration): string {
 	return integration.name || integration.idPrefix;
 }
 
+function normalizeConnectUrl(url: string): string {
+	return url.trim().replace(/\/+$/, "");
+}
+
 /**
  * Model entries for the Bedrock models discovered for one `aws`-template
  * integration. Models recognized by the Anthropic-on-Bedrock table declare `anthropic-messages`
@@ -453,10 +457,6 @@ function integrationLabel(integration: ConnectIntegration): string {
  * prompt-cache markers) matches the wire format in use; anything else falls
  * back to `bedrock-converse`.
  */
-function normalizeConnectUrl(url: string): string {
-	return url.trim().replace(/\/+$/, "");
-}
-
 function bedrockGatewayModels(
 	providerId: ResolvedProviderId,
 	integration: ConnectIntegration,

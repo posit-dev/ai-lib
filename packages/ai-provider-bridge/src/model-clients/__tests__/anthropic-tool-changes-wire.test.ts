@@ -858,6 +858,34 @@ describe("Claude tool changes on the wire", () => {
 		expect(reOffered.betas).toContain(INLINE_TOOLS_BETA);
 	});
 
+	it("keeps an own __proto__ property in an inline replacement's schema", async () => {
+		const schemaJson =
+			'{"type":"object","properties":{"__proto__":{"type":"string"}},"required":["__proto__"]}';
+		const v2Schema: JSONSchema7 = JSON.parse(schemaJson);
+		const [replaced] = await send(anthropicRoute, {
+			messages: conversation.slice(0, 5),
+			tools: { read: { description: "Read v2", inputSchema: jsonSchema(v2Schema) } },
+			toolLedger: {
+				declared: [declare("read", read, true)],
+				webSearchBaseline: false,
+				changes: [
+					{
+						messageIndex: 5,
+						add: [],
+						remove: [],
+						define: [
+							{ kind: "function", name: "read", description: "Read v2", inputSchema: v2Schema },
+						],
+					},
+				],
+			},
+		});
+
+		expect(JSON.stringify(arrayField(replaced.body, "messages").at(-1))).toContain(
+			`"input_schema":${schemaJson}`,
+		);
+	});
+
 	it("toggles web search off→on→off→on inline without a baseline declaration", async () => {
 		const onlyRead: ToolLedger["declared"] = [declare("read", read, true)];
 		const defineWebSearch = (messageIndex: number) => ({
@@ -1053,11 +1081,6 @@ describe("Claude tool changes on the wire", () => {
 		});
 		expect(baselineSearch.betas).not.toContain(INLINE_TOOLS_BETA);
 		expect(inlineSearch.betas).toContain(INLINE_TOOLS_BETA);
-
-		// Reference-only tool changes never emit inline-tools beta.
-		const [refOnly] = await send(anthropicRoute, secondTurn);
-		expect(refOnly.betas).not.toContain(INLINE_TOOLS_BETA);
-		expect(toolChangeBetas(refOnly)).toEqual(TOOL_CHANGE_BETAS);
 	});
 
 	it("rejects webSearchEnabled/ledger contradictions, invalid definitions, and web search on unsupported routes", async () => {

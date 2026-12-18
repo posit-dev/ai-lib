@@ -37,51 +37,31 @@ const WEB_SEARCH_MAX_USES = 5;
 
 type JsonObject = { [key: string]: ai.JSONValue | undefined };
 
+/** The SDK's hosted web search tool. */
+type HostedWebSearchTool = ReturnType<AnthropicProvider["tools"]["webSearch_20250305"]>;
+
 /**
  * Hosted tools a Claude client can attach. Clients without hosted tools
  * (Bedrock, Vertex, Snowflake) pass `{}`; clients with Anthropic hosted web
  * search pass {@link anthropicHostedWebSearch}.
  */
 export interface AnthropicHostedTools {
-	webSearch?: {
-		/** Build the provider tool for the top-level `tools` map. */
-		baseline(): ai.Tool;
-		/** Build the inline `tool_addition` provider tool definition. */
-		inline(): {
-			type: "provider";
-			id: string;
-			name: string;
-			args: JsonObject;
-		};
-	};
+	/**
+	 * Builds the hosted web search tool. Called only for requests that use
+	 * search; its inline `tool_addition` form is derived from the same tool.
+	 */
+	webSearch?: () => HostedWebSearchTool;
 }
 
 /**
- * Single hosted web-search definition for `@ai-sdk/anthropic`-backed clients
- * (Anthropic and Posit AI). Invokes the SDK factory lazily so both baseline
- * declaration (`tools`) and inline `{ kind: "web_search" }` definitions share
- * one version, wire name and `maxUses` without touching `provider.tools` on
- * search-free requests.
+ * Hosted web search for `@ai-sdk/anthropic`-backed clients (Anthropic and
+ * Posit AI), built lazily so search-free requests don't touch
+ * `provider.tools`.
  */
 export function anthropicHostedWebSearch(
 	provider: Pick<AnthropicProvider, "tools">,
 ): AnthropicHostedTools {
-	const args = { maxUses: WEB_SEARCH_MAX_USES };
-	const buildSdkTool = () => provider.tools.webSearch_20250305(args);
-	return {
-		webSearch: {
-			baseline: buildSdkTool,
-			inline: () => {
-				const sdkTool = buildSdkTool();
-				return {
-					type: "provider",
-					id: sdkTool.id,
-					name: WEB_SEARCH_TOOL_NAME,
-					args,
-				};
-			},
-		},
-	};
+	return { webSearch: () => provider.tools.webSearch_20250305({ maxUses: WEB_SEARCH_MAX_USES }) };
 }
 
 /** What a Claude client hands `streamText` in place of the request's own fields. */
@@ -231,7 +211,7 @@ export function projectAnthropicTools(
 	if (ledger === undefined) {
 		const baselineHostedTools: Record<string, ai.Tool> =
 			params.webSearchEnabled && hostedTools.webSearch !== undefined
-				? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch.baseline() }
+				? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
 				: {};
 		return {
 			tools: withHostedTools(params.tools, baselineHostedTools),
@@ -266,7 +246,7 @@ export function projectAnthropicTools(
 	);
 	const baselineHostedTools: Record<string, ai.Tool> =
 		ledger.webSearchBaseline && hostedTools.webSearch !== undefined
-			? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch.baseline() }
+			? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
 			: {};
 	const baselineNames = ledger.declared.filter((d) => d.baseline).map((d) => d.name);
 	const additionNames = ledger.declared.filter((d) => !d.baseline).map((d) => d.name);
@@ -349,12 +329,18 @@ function toJsonValue(value: unknown): ai.JSONValue | undefined {
 	return undefined;
 }
 
+/** `value` as JSON, keeping every own key (including `__proto__`) as an own data property. */
 function toJsonObject(value: object): JsonObject {
 	const result: JsonObject = {};
 	for (const [key, entry] of Object.entries(value)) {
 		const converted = toJsonValue(entry);
 		if (converted !== undefined) {
-			result[key] = converted;
+			Object.defineProperty(result, key, {
+				value: converted,
+				enumerable: true,
+				writable: true,
+				configurable: true,
+			});
 		}
 	}
 	return result;
@@ -370,9 +356,15 @@ function inlineToolChange(
 				`toolLedger uses hosted "${WEB_SEARCH_TOOL_NAME}", which this route does not support`,
 			);
 		}
+		const sdkTool = hostedTools.webSearch();
 		return {
 			type: "tool_addition",
-			tool: hostedTools.webSearch.inline(),
+			tool: {
+				type: "provider",
+				id: sdkTool.id,
+				name: WEB_SEARCH_TOOL_NAME,
+				args: toJsonObject(sdkTool.args),
+			},
 		};
 	}
 	return {
