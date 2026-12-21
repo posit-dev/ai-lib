@@ -20,7 +20,7 @@ function createMockLogger(): Logger {
 
 const OAUTH_CREDENTIALS = {
 	type: "oauth",
-	accessToken: "test-token",
+	accessToken: "test-token-secret",
 } as ProviderCredentials;
 
 function createModelsResponse(
@@ -76,7 +76,7 @@ describe("Posit AI Pass protocol mapping", () => {
 
 		const models = await registry.getModelsForProvider("positai", {
 			type: "oauth",
-			accessToken: "test-token",
+			accessToken: "test-token-secret",
 		} as ProviderCredentials);
 
 		expect(models).toHaveLength(1);
@@ -109,7 +109,7 @@ describe("Posit AI Pass protocol mapping", () => {
 
 		const models = await registry.getModelsForProvider("positai", {
 			type: "oauth",
-			accessToken: "test-token",
+			accessToken: "test-token-secret",
 		} as ProviderCredentials);
 
 		expect(models).toHaveLength(1);
@@ -142,7 +142,7 @@ describe("Posit AI Pass protocol mapping", () => {
 
 		const models = await registry.getModelsForProvider("positai", {
 			type: "oauth",
-			accessToken: "test-token",
+			accessToken: "test-token-secret",
 		} as ProviderCredentials);
 
 		expect(models).toHaveLength(1);

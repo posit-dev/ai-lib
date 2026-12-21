@@ -20,7 +20,7 @@ interface RecordedRequest {
 }
 
 const tokenResponse = {
-	access_token: "new-access",
+	access_token: "new-access-secret",
 	refresh_token: "new-refresh",
 	expires_in: 3600,
 	token_type: "Bearer",
@@ -101,7 +101,7 @@ const connectGrant: OAuthGrantConfig = {
 };
 
 const expiredTokens: StoredOAuthTokens = {
-	accessToken: "old-access",
+	accessToken: "old-access-secret",
 	refreshToken: "old-refresh",
 	expiresAt: new Date(Date.now() - 60_000).toISOString(),
 	tokenType: "Bearer",
@@ -117,7 +117,7 @@ async function signIn(config: OAuthGrantConfig): Promise<RecordedRequest[]> {
 	const committed: string[] = [];
 	const engine = new AcquisitionEngine(hooksFor(config, null, committed));
 	await engine.startAuthentication("anthropic");
-	await vi.waitFor(() => expect(committed).toEqual(["new-access"]));
+	await vi.waitFor(() => expect(committed).toEqual(["new-access-secret"]));
 	await engine.dispose();
 	return requests;
 }
@@ -127,7 +127,7 @@ async function refresh(config: OAuthGrantConfig): Promise<RecordedRequest[]> {
 	const engine = new AcquisitionEngine(hooksFor(config, expiredTokens, []));
 	expect((await engine.getCredentials("anthropic")).credentials).toEqual({
 		type: "apikey",
-		apiKey: "new-access",
+		apiKey: "new-access-secret",
 	});
 	return requests;
 }

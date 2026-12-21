@@ -159,7 +159,7 @@ describe("Connect Bedrock gateway attribution", () => {
 		);
 		const client = registry.getClientForProvider("posit-connect", {
 			type: "apikey",
-			apiKey: "federated-token",
+			apiKey: "federated-token-secret",
 			baseUrl: "https://connect.example.com",
 			customHeaders: { "Gateway-Metadata": "team=research" },
 		});
@@ -227,7 +227,7 @@ describe("Connect Bedrock gateway model listing", () => {
 
 		const models = await registry.getModelsForProvider("posit-connect", {
 			type: "apikey",
-			apiKey: "federated-token",
+			apiKey: "federated-token-secret",
 			baseUrl: "https://connect.example.com",
 		});
 
@@ -283,7 +283,7 @@ describe("Connect Bedrock gateway model listing", () => {
 
 		await registry.getModelsForProvider("posit-connect", {
 			type: "apikey",
-			apiKey: "federated-token",
+			apiKey: "federated-token-secret",
 			baseUrl: "https://connect.example.com",
 			customHeaders: {
 				"X-Team": "analytics",

@@ -15,10 +15,10 @@ describe("captureProviderEnvironment", () => {
 	it("captures only the selected providers' environment, deduplicated and frozen", () => {
 		const captured = captureProviderEnvironment(["anthropic", "bedrock", "anthropic"], {
 			ANTHROPIC_API_KEY: "anthropic-secret",
-			AWS_ACCESS_KEY_ID: "access-key",
+			AWS_ACCESS_KEY_ID: "access-key-secret",
 			AWS_SECRET_ACCESS_KEY: "aws-secret",
 			AWS_REGION: "us-east-2",
-			UNRELATED_SECRET: "must-not-be-captured",
+			UNRELATED_SECRET: "must-not-be-captured-secret",
 		});
 
 		// Dedupe: anthropic was requested twice.
@@ -97,7 +97,7 @@ describe("captureProviderEnvironment", () => {
 		const env = {
 			GOOGLE_APPLICATION_CREDENTIALS: "/creds/adc.json",
 			GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-			GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+			GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 			GOOGLE_PRIVATE_KEY_ID: "kid-1",
 			AZURE_TENANT_ID: "tenant",
 			AZURE_CLIENT_ID: "client",
@@ -116,7 +116,7 @@ describe("captureProviderEnvironment", () => {
 		expect(readSdkCredentialEnvironment(captured.environment)).toEqual({
 			googleApplicationCredentials: "/creds/adc.json",
 			googleClientEmail: "svc@example.iam.gserviceaccount.com",
-			googlePrivateKey: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+			googlePrivateKey: "fake-private-key-secret\\nabc\\nend",
 			googlePrivateKeyId: "kid-1",
 			azureTenantId: "tenant",
 			azureClientId: "client",

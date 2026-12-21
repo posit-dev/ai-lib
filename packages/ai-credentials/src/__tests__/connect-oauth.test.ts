@@ -31,7 +31,7 @@ class FakeConnectOAuthServer {
 		host = "127.0.0.1",
 		basePath = "",
 	): Promise<FakeConnectOAuthServer> {
-		const server = http.createServer();
+		const server = new http.Server();
 		const fixture = new FakeConnectOAuthServer(server, overrides, host, basePath);
 		server.on("request", (request, response) => void fixture.handle(request, response));
 		await new Promise<void>((resolve, reject) => {
@@ -222,7 +222,7 @@ describe("createConnectDeviceCodeGrantResolver", () => {
 		"does not follow a %s redirect outside the selected server",
 		async (stage) => {
 			let redirectedRequests = 0;
-			const target = http.createServer((_request, response) => {
+			const target = new http.Server((_request, response) => {
 				redirectedRequests++;
 				response.writeHead(200, { "Content-Type": "application/json" });
 				response.end(JSON.stringify({ client_id: "redirected-client" }));

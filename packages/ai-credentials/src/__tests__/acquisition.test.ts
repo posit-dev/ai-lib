@@ -3,7 +3,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { createHash } from "node:crypto";
-import { createServer, type IncomingMessage, type Server } from "node:http";
+import { type IncomingMessage, Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -150,7 +150,7 @@ describe("generalized store-backed acquisition", () => {
 			oauthAuth: {
 				serverUrl,
 				tokenData: {
-					accessToken: "valid-access",
+					accessToken: "valid-access-secret",
 					refreshToken: "stored-refresh",
 					expiresAt,
 					tokenType: "Bearer",
@@ -171,7 +171,7 @@ describe("generalized store-backed acquisition", () => {
 
 		expect(await provider.getCredentials("connect")).toEqual({
 			type: "apikey",
-			apiKey: "valid-access",
+			apiKey: "valid-access-secret",
 			baseUrl: serverUrl,
 		});
 		expect(await backend.getCredentialStatus("connect")).toMatchObject({ authenticated: true });
@@ -222,7 +222,7 @@ describe("generalized store-backed acquisition", () => {
 			oauthAuth: {
 				serverUrl: serverA,
 				tokenData: {
-					accessToken: "access-a",
+					accessToken: "access-a-secret",
 					refreshToken: "refresh-a",
 					expiresAt,
 					tokenType: "Bearer",
@@ -243,7 +243,7 @@ describe("generalized store-backed acquisition", () => {
 					oauthAuth: {
 						serverUrl: "https://connect-b.test",
 						tokenData: {
-							accessToken: "access-b",
+							accessToken: "access-b-secret",
 							refreshToken: "refresh-b",
 							expiresAt,
 							tokenType: "Bearer",
@@ -343,7 +343,7 @@ describe("generalized store-backed acquisition", () => {
 		const serverUrl = "https://connect.test";
 		const expiresAt = new Date(Date.now() + 60_000).toISOString();
 		const tokenData = {
-			accessToken: "valid-access",
+			accessToken: "valid-access-secret",
 			refreshToken: "stored-refresh",
 			expiresAt,
 			tokenType: "Bearer",
@@ -377,7 +377,7 @@ describe("generalized store-backed acquisition", () => {
 		const provider = createCredentialProvider({ backend });
 		vi.useFakeTimers({ toFake: ["Date"] });
 
-		const expected = { type: "apikey", apiKey: "valid-access", baseUrl: serverUrl };
+		const expected = { type: "apikey", apiKey: "valid-access-secret", baseUrl: serverUrl };
 		// First seen with 60 s left: not due for renewal until half of that has passed.
 		expect(await provider.getCredentials("connect")).toEqual(expected);
 		expect(fetchMock).not.toHaveBeenCalled();
@@ -405,7 +405,7 @@ describe("generalized store-backed acquisition", () => {
 			oauthAuth: {
 				serverUrl,
 				tokenData: {
-					accessToken: "expiring-access",
+					accessToken: "expiring-access-secret",
 					refreshToken: "refresh",
 					expiresAt: new Date(Date.now() + 3 * 60_000).toISOString(),
 					tokenType: "Bearer",
@@ -423,10 +423,14 @@ describe("generalized store-backed acquisition", () => {
 		const provider = createCredentialProvider({ backend });
 		vi.useFakeTimers({ toFake: ["Date"] });
 
-		expect(await provider.getCredentials("connect")).toMatchObject({ apiKey: "expiring-access" });
+		expect(await provider.getCredentials("connect")).toMatchObject({
+			apiKey: "expiring-access-secret",
+		});
 		// Past half its remaining life, so inside the proactive renewal window.
 		vi.setSystemTime(Date.now() + 2 * 60_000);
-		expect(await provider.getCredentials("connect")).toMatchObject({ apiKey: "expiring-access" });
+		expect(await provider.getCredentials("connect")).toMatchObject({
+			apiKey: "expiring-access-secret",
+		});
 		await provider.dispose();
 	});
 
@@ -438,7 +442,7 @@ describe("generalized store-backed acquisition", () => {
 			oauthAuth: {
 				serverUrl,
 				tokenData: {
-					accessToken: "expired-access",
+					accessToken: "expired-access-secret",
 					refreshToken: "refresh",
 					expiresAt: new Date(0).toISOString(),
 					tokenType: "Bearer",
@@ -627,13 +631,13 @@ describe("generalized store-backed acquisition", () => {
 			vi
 				.fn()
 				.mockResolvedValue(
-					ok({ access_token: "m2m-access", expires_in: 3600, token_type: "Bearer" }),
+					ok({ access_token: "m2m-access-secret", expires_in: 3600, token_type: "Bearer" }),
 				),
 		);
 
 		expect(await provider.getCredentials("databricks")).toEqual({
 			type: "apikey",
-			apiKey: "m2m-access",
+			apiKey: "m2m-access-secret",
 			baseUrl: "https://workspace.test",
 		});
 		expect(await store.keys()).toEqual([]);
@@ -745,7 +749,7 @@ describe("generalized store-backed acquisition", () => {
 				.mockResolvedValueOnce(deviceCodeResponse())
 				.mockResolvedValueOnce(
 					ok({
-						access_token: "posit-access",
+						access_token: "posit-access-secret",
 						refresh_token: "posit-refresh",
 						expires_in: 3600,
 						token_type: "Bearer",
@@ -765,7 +769,7 @@ describe("generalized store-backed acquisition", () => {
 			await vi.waitFor(async () => {
 				expect(await provider.getCredentials("positai")).toEqual({
 					type: "oauth",
-					accessToken: "posit-access",
+					accessToken: "posit-access-secret",
 				});
 			});
 			expect(
@@ -824,7 +828,7 @@ describe("generalized store-backed acquisition", () => {
 				.mockResolvedValueOnce(deviceCodeResponse())
 				.mockResolvedValueOnce(
 					ok({
-						access_token: "window-b-access",
+						access_token: "window-b-access-secret",
 						refresh_token: "window-b-refresh",
 						expires_in: 3600,
 						token_type: "Bearer",
@@ -883,7 +887,7 @@ describe("generalized store-backed acquisition", () => {
 					.mockResolvedValueOnce(deviceCodeResponse())
 					.mockResolvedValueOnce(
 						ok({
-							access_token: "posit-access",
+							access_token: "posit-access-secret",
 							refresh_token: "posit-refresh",
 							expires_in: 3600,
 							token_type: "Bearer",
@@ -1041,7 +1045,7 @@ describe("generalized store-backed acquisition", () => {
 				authenticated: true,
 				oauthAuth: {
 					tokenData: {
-						accessToken: "old-access",
+						accessToken: "old-access-secret",
 						refreshToken: "old-refresh",
 						expiresAt,
 						tokenType: "Bearer",
@@ -1070,7 +1074,7 @@ describe("generalized store-backed acquisition", () => {
 				"fetch",
 				vi.fn().mockResolvedValue(
 					ok({
-						access_token: "fresh-access",
+						access_token: "fresh-access-secret",
 						refresh_token: "fresh-refresh",
 						expires_in: 3600,
 						token_type: "Bearer",
@@ -1082,13 +1086,13 @@ describe("generalized store-backed acquisition", () => {
 
 			expect(await provider.getCredentials("positai")).toEqual({
 				type: "oauth",
-				accessToken: "fresh-access",
+				accessToken: "fresh-access-secret",
 			});
 			expect(await storedPositai()).toMatchObject({
 				readiness: "ready",
 				authenticated: true,
 				oauthAuth: {
-					tokenData: { accessToken: "fresh-access", refreshToken: "fresh-refresh" },
+					tokenData: { accessToken: "fresh-access-secret", refreshToken: "fresh-refresh" },
 				},
 			});
 			// The log names the refresh tokens by fingerprint only, so token reuse
@@ -1100,7 +1104,12 @@ describe("generalized store-backed acquisition", () => {
 			expect(info).toContain(`pid ${process.pid}`);
 			expect(info).toContain("server auth.test");
 			const text = loggedText(logger);
-			for (const secret of ["old-refresh", "fresh-refresh", "old-access", "fresh-access"]) {
+			for (const secret of [
+				"old-refresh",
+				"fresh-refresh",
+				"old-access-secret",
+				"fresh-access-secret",
+			]) {
 				expect(text).not.toContain(secret);
 			}
 		});
@@ -1109,17 +1118,17 @@ describe("generalized store-backed acquisition", () => {
 			await seedExpiredPositai();
 			vi.stubGlobal(
 				"fetch",
-				vi.fn().mockResolvedValue(ok({ access_token: "fresh-access", expires_in: 3600 })),
+				vi.fn().mockResolvedValue(ok({ access_token: "fresh-access-secret", expires_in: 3600 })),
 			);
 			const provider = createProvider();
 
 			expect(await provider.getCredentials("positai")).toEqual({
 				type: "oauth",
-				accessToken: "fresh-access",
+				accessToken: "fresh-access-secret",
 			});
 			expect(await storedPositai()).toMatchObject({
 				oauthAuth: {
-					tokenData: { accessToken: "fresh-access", refreshToken: "old-refresh" },
+					tokenData: { accessToken: "fresh-access-secret", refreshToken: "old-refresh" },
 				},
 			});
 		});
@@ -1244,7 +1253,7 @@ describe("generalized store-backed acquisition", () => {
 					generation: "other-window-generation",
 					oauthAuth: {
 						tokenData: {
-							accessToken: "other-access",
+							accessToken: "other-access-secret",
 							refreshToken: "other-refresh",
 							expiresAt,
 							tokenType: "Bearer",
@@ -1279,7 +1288,11 @@ describe("generalized store-backed acquisition", () => {
 			it.each([
 				[
 					"rotated tokens",
-					ok({ access_token: "fresh-access", refresh_token: "fresh-refresh", expires_in: 3600 }),
+					ok({
+						access_token: "fresh-access-secret",
+						refresh_token: "fresh-refresh",
+						expires_in: 3600,
+					}),
 				],
 				["an invalid_grant rejection", err(400, { error: "invalid_grant" })],
 			])(
@@ -1311,7 +1324,7 @@ describe("generalized store-backed acquisition", () => {
 						const body = new URLSearchParams(typeof init?.body === "string" ? init.body : "");
 						sentRefreshTokens.push(body.get("refresh_token"));
 						return ok({
-							access_token: "fresh-access",
+							access_token: "fresh-access-secret",
 							refresh_token: "fresh-refresh",
 							expires_in: 3600,
 						});
@@ -1381,7 +1394,7 @@ describe("generalized store-backed acquisition", () => {
 
 		function expiringTokens(): StoredOAuthTokens {
 			return {
-				accessToken: "old-access",
+				accessToken: "old-access-secret",
 				refreshToken: "old-refresh",
 				expiresAt: new Date(Date.now() - 60_000).toISOString(),
 				tokenType: "Bearer",
@@ -1593,7 +1606,7 @@ describe("generalized store-backed acquisition", () => {
 
 			const result = await engine.getCredentials("positai");
 			expect(result.credentials).toBeNull();
-			expect(state.tokens?.accessToken).toBe("old-access");
+			expect(state.tokens?.accessToken).toBe("old-access-secret");
 			expect(state.tombstone).toBeUndefined();
 			expect(loggedText(logger)).toContain(
 				"refreshed tokens for positai could not be persisted (transient",
@@ -1697,7 +1710,7 @@ describe("generalized store-backed acquisition", () => {
 			});
 			await engine.getCredentials("positai");
 			expect(configForProvider).toHaveBeenCalledTimes(1);
-			expect(state.tokens?.accessToken).toBe("old-access");
+			expect(state.tokens?.accessToken).toBe("old-access-secret");
 			expect(state.tombstone).toBeUndefined();
 			expect(fetchMock).not.toHaveBeenCalled();
 			expect(loggedText(logger)).toContain("OAuth setup for positai failed (transient)");
@@ -1876,17 +1889,17 @@ describe("generalized store-backed acquisition", () => {
 					issued += 1;
 					// A server that reissues the same access token: :05.000, then :05.100.
 					return Promise.resolve(
-						ok({ access_token: "constant", expires_in: issued === 1 ? 5 : 2.5 }),
+						ok({ access_token: "constant-secret", expires_in: issued === 1 ? 5 : 2.5 }),
 					);
 				});
 				vi.stubGlobal("fetch", fetchMock);
 				const engine = new AcquisitionEngine(makeEngineHooks(state));
 
-				expect(await accessToken(engine)).toBe("constant");
-				expect(await accessToken(engine)).toBe("constant");
+				expect(await accessToken(engine)).toBe("constant-secret");
+				expect(await accessToken(engine)).toBe("constant-secret");
 				await vi.advanceTimersByTimeAsync(2_600);
-				expect(await accessToken(engine)).toBe("constant");
-				expect(await accessToken(engine)).toBe("constant");
+				expect(await accessToken(engine)).toBe("constant-secret");
+				expect(await accessToken(engine)).toBe("constant-secret");
 				expect(fetchMock).toHaveBeenCalledTimes(2);
 			});
 
@@ -1961,7 +1974,7 @@ describe("credential-bearing OAuth requests never follow redirects", () => {
 		respond: (request: RecordedRequest, reply: Reply) => void,
 	): Promise<{ origin: string; requests: RecordedRequest[] }> {
 		const requests: RecordedRequest[] = [];
-		const server = createServer((request, response) => {
+		const server = new Server((request, response) => {
 			void readBody(request).then((body) => {
 				const recorded = { path: request.url, body };
 				requests.push(recorded);
@@ -2024,7 +2037,7 @@ describe("credential-bearing OAuth requests never follow redirects", () => {
 			reply(status, undefined, `${attacker.origin}/steal`),
 		);
 		const tokens: StoredOAuthTokens = {
-			accessToken: "old-access",
+			accessToken: "old-access-secret",
 			refreshToken: "secret-refresh",
 			expiresAt: new Date(Date.now() - 60_000).toISOString(),
 			tokenType: "Bearer",

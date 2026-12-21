@@ -80,7 +80,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		expect(models).toEqual([]);
@@ -112,7 +112,7 @@ describe("registerGoogleVertexProvider", () => {
 			{ onProviderStatusChange },
 			{
 				GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-				GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+				GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 			},
 		);
 
@@ -120,7 +120,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		expect(authMocks.googleAuth).not.toHaveBeenCalled();
@@ -141,7 +141,7 @@ describe("registerGoogleVertexProvider", () => {
 			{ onProviderStatusChange },
 			{
 				GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-				GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+				GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 			},
 		);
 
@@ -169,7 +169,7 @@ describe("registerGoogleVertexProvider", () => {
 			{ onProviderStatusChange },
 			{
 				GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-				GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+				GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 			},
 		);
 
@@ -284,7 +284,7 @@ describe("registerGoogleVertexProvider", () => {
 			{ onProviderStatusChange },
 			{
 				GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-				GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+				GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 			},
 		);
 
@@ -415,7 +415,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		expect(models).toHaveLength(2);
@@ -443,7 +443,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		const byId = new Map(models.map((m) => [m.id, m.supportsWebSearch]));
@@ -473,7 +473,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		const byId = new Map(models.map((m) => [m.id, m.thinkingEffortLevels]));
@@ -498,7 +498,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1",
-			accessToken: "expired-token",
+			accessToken: "expired-token-secret",
 		});
 
 		expect(models).toEqual([]);
@@ -537,7 +537,7 @@ describe("registerGoogleVertexProvider", () => {
 				type: "google-cloud",
 				project: "my-project",
 				location,
-				accessToken: "brokered-token",
+				accessToken: "brokered-token-secret",
 			});
 
 			expect(models).toEqual(
@@ -574,7 +574,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: " US ",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		expect(models).toEqual(
@@ -596,7 +596,7 @@ describe("registerGoogleVertexProvider", () => {
 			type: "google-cloud",
 			project: "my-project",
 			location: "us-central1.evil.com",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 
 		expect(fetchSpy).not.toHaveBeenCalled();
@@ -650,7 +650,7 @@ describe("registerGoogleVertexProvider", () => {
 describe("resolveGoogleVertexAccessToken", () => {
 	const inlineEnv = {
 		GOOGLE_CLIENT_EMAIL: "svc@example.iam.gserviceaccount.com",
-		GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+		GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 	};
 
 	beforeEach(() => {
@@ -670,7 +670,7 @@ describe("resolveGoogleVertexAccessToken", () => {
 			expect.objectContaining({
 				credentials: expect.objectContaining({
 					client_email: inlineEnv.GOOGLE_CLIENT_EMAIL,
-					private_key: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+					private_key: "fake-private-key-secret\nabc\nend",
 				}),
 			}),
 		);
@@ -816,7 +816,7 @@ describe("checkGoogleVertexSignIn", () => {
 		await expect(
 			checkGoogleVertexSignIn(
 				"google-vertex",
-				{ ...credentials, accessToken: "brokered-token" },
+				{ ...credentials, accessToken: "brokered-token-secret" },
 				mockLogger,
 				undefined,
 			),

@@ -266,11 +266,11 @@ describe("withRawHttpLogging", () => {
 		const { request, response: responseFile } = readPair(workDir);
 
 		// Request: well-formed head, byte-identical body.
-		const req = splitMessage(request);
-		expect(req.head).toContain("POST /v1/chat?x=1 HTTP/1.1");
-		expect(req.head).toContain("host: api.example.com");
-		expect(req.head).toContain("content-type: application/json");
-		expect(req.body.equals(Buffer.from(requestBody, "utf8"))).toBe(true);
+		const loggedRequest = splitMessage(request);
+		expect(loggedRequest.head).toContain("POST /v1/chat?x=1 HTTP/1.1");
+		expect(loggedRequest.head).toContain("host: api.example.com");
+		expect(loggedRequest.head).toContain("content-type: application/json");
+		expect(loggedRequest.body.equals(Buffer.from(requestBody, "utf8"))).toBe(true);
 
 		// Response: byte-identical reassembled SSE body.
 		const res = splitMessage(responseFile);
@@ -617,8 +617,8 @@ describe("withRawHttpLogging", () => {
 		expect(received).toBe("request-bytes");
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
-		expect(req.body.toString("utf8")).toBe("request-bytes");
+		const loggedRequest = splitMessage(readPair(workDir).request);
+		expect(loggedRequest.body.toString("utf8")).toBe("request-bytes");
 	});
 
 	it("logs the bytes sent on the wire, not a live view of the caller's buffer", async () => {
@@ -647,9 +647,9 @@ describe("withRawHttpLogging", () => {
 		expect(wireBytes).toEqual([1, 2]);
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
+		const loggedRequest = splitMessage(readPair(workDir).request);
 		// The logged body is identical to the bytes modeled as sent.
-		expect([...req.body]).toEqual(wireBytes);
+		expect([...loggedRequest.body]).toEqual(wireBytes);
 	});
 
 	it("passes through a bodyful keepalive Request when stream capture is incompatible", async () => {
@@ -671,12 +671,12 @@ describe("withRawHttpLogging", () => {
 		expect(received).toBe("request-bytes");
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
-		expect(req.head).toContain("POST /upload HTTP/1.1");
+		const loggedRequest = splitMessage(readPair(workDir).request);
+		expect(loggedRequest.head).toContain("POST /upload HTTP/1.1");
 		// The request remains usable, but its body is replaced with a marker
 		// because a keepalive Request cannot be safely rewritten with a
 		// streaming capture body.
-		expect(req.body.toString("utf8")).toContain("[body omitted:");
+		expect(loggedRequest.body.toString("utf8")).toContain("[body omitted:");
 	});
 
 	it.each([
@@ -705,8 +705,8 @@ describe("withRawHttpLogging", () => {
 		expect(received).toBe(body);
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
-		expect(req.body.toString("utf8")).toContain("[body omitted:");
+		const loggedRequest = splitMessage(readPair(workDir).request);
+		expect(loggedRequest.body.toString("utf8")).toContain("[body omitted:");
 	});
 
 	it("logs partial request bytes plus an error marker when the upload stream fails", async () => {
@@ -740,9 +740,9 @@ describe("withRawHttpLogging", () => {
 
 		await waitForPair();
 		const pair = readPair(workDir);
-		const req = splitMessage(pair.request);
-		expect(req.body.toString("utf8")).toContain("request-chunk");
-		expect(req.body.toString("utf8")).toContain("[error: upload failed]");
+		const loggedRequest = splitMessage(pair.request);
+		expect(loggedRequest.body.toString("utf8")).toContain("request-chunk");
+		expect(loggedRequest.body.toString("utf8")).toContain("[error: upload failed]");
 		expect(splitMessage(pair.response).body.toString("utf8")).toContain("[error: upload failed]");
 	});
 
@@ -780,10 +780,10 @@ describe("withRawHttpLogging", () => {
 
 		await waitForPair();
 		const pair = readPair(workDir);
-		const req = splitMessage(pair.request);
-		expect(req.body.toString("utf8")).toContain("request-chunk");
+		const loggedRequest = splitMessage(pair.request);
+		expect(loggedRequest.body.toString("utf8")).toContain("request-chunk");
 		// The failure must not be logged as a clean completion.
-		expect(req.body.toString("utf8")).toContain("[error: undefined]");
+		expect(loggedRequest.body.toString("utf8")).toContain("[error: undefined]");
 		expect(splitMessage(pair.response).body.toString("utf8")).toContain("[error: undefined]");
 	});
 
@@ -802,8 +802,8 @@ describe("withRawHttpLogging", () => {
 		).rejects.toThrow("connection refused before upload");
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
-		expect(req.body.toString("utf8")).toContain("[body omitted:");
+		const loggedRequest = splitMessage(readPair(workDir).request);
+		expect(loggedRequest.body.toString("utf8")).toContain("[body omitted:");
 	});
 
 	it("captures a bodyful Request via pass-through: cancellation propagates, no runahead", async () => {
@@ -845,11 +845,11 @@ describe("withRawHttpLogging", () => {
 		expect(produced).toBeLessThanOrEqual(5);
 
 		await waitForPair();
-		const req = splitMessage(readPair(workDir).request);
-		expect(req.head).toContain("POST /upload HTTP/1.1");
-		expect(req.body.toString("utf8")).toContain("chunk1");
-		expect(req.body.toString("utf8")).not.toContain("chunk100");
-		expect(req.body.toString("utf8")).toContain("[error: stream cancelled by consumer]");
+		const loggedRequest = splitMessage(readPair(workDir).request);
+		expect(loggedRequest.head).toContain("POST /upload HTTP/1.1");
+		expect(loggedRequest.body.toString("utf8")).toContain("chunk1");
+		expect(loggedRequest.body.toString("utf8")).not.toContain("chunk100");
+		expect(loggedRequest.body.toString("utf8")).toContain("[error: stream cancelled by consumer]");
 	});
 
 	it("preserves response url, redirected, and type metadata", async () => {

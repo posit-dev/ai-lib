@@ -29,7 +29,7 @@ describe("registerSnowflakeCortexProvider", () => {
 	it("returns no models when the Snowflake account URL is missing", async () => {
 		const models = await registry.getModelsForProvider("snowflake-cortex", {
 			type: "apikey",
-			apiKey: "snowflake-token",
+			apiKey: "snowflake-token-secret",
 		});
 
 		expect(models).toEqual([]);
@@ -38,7 +38,7 @@ describe("registerSnowflakeCortexProvider", () => {
 	it("returns no models for the wrong credential type", async () => {
 		const models = await registry.getModelsForProvider("snowflake-cortex", {
 			type: "oauth",
-			accessToken: "snowflake-token",
+			accessToken: "snowflake-token-secret",
 		});
 
 		expect(models).toEqual([]);
@@ -50,7 +50,7 @@ const FALLBACK_IDS = [...SNOWFLAKE_CORTEX_CATALOG];
 
 const apiKeyCredentials: ApiKeyCredentials = {
 	type: "apikey",
-	apiKey: "pat-token",
+	apiKey: "pat-token-secret",
 	baseUrl: BASE_URL,
 };
 
@@ -191,13 +191,13 @@ describe("Snowflake model discovery via the SQL API", () => {
 
 		await discoveredIds({
 			...apiKeyCredentials,
-			apiKey: "session-token",
+			apiKey: "session-token-secret",
 			snowflake: { sessionConnectionIdentity: "dev" },
 			customHeaders: { "X-Gateway": "keep-me" },
 		});
 
 		const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
-		expect(headers.get("authorization")).toBe('Snowflake Token="session-token"');
+		expect(headers.get("authorization")).toBe('Snowflake Token="session-token-secret"');
 		expect(headers.get("x-gateway")).toBe("keep-me");
 	});
 });

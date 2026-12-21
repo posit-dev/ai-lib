@@ -46,7 +46,7 @@ async function captureRequestBody(
 	);
 	vi.stubGlobal("fetch", rawFetch.mock);
 
-	const provider = createGoogle({ apiKey: "test-key" });
+	const provider = createGoogle({ apiKey: "test-key-secret" });
 
 	try {
 		const result = streamText({
@@ -77,7 +77,7 @@ afterEach(() => {
 
 describe("Google Search grounding wire serialization (Interactions API)", () => {
 	it("serializes a search-only request as tools: [{ type: 'google_search' }] with no tool_choice", async () => {
-		const provider = createGoogle({ apiKey: "test-key" });
+		const provider = createGoogle({ apiKey: "test-key-secret" });
 		const { url, body } = await captureRequestBody({
 			google_search: provider.tools.googleSearch({}),
 		});
@@ -90,7 +90,7 @@ describe("Google Search grounding wire serialization (Interactions API)", () => 
 	});
 
 	it("keeps tool_choice and both tool entries when a local function tool accompanies search", async () => {
-		const provider = createGoogle({ apiKey: "test-key" });
+		const provider = createGoogle({ apiKey: "test-key-secret" });
 		const localTool = tool({
 			description: "Get the current weather in a city",
 			inputSchema: jsonSchema({

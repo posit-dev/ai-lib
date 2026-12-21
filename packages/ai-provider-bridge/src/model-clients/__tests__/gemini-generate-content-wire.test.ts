@@ -136,10 +136,13 @@ afterEach(() => {
 describe("GeminiGenerateContentClient auth", () => {
 	it("sends Bearer exactly once and no x-goog-api-key for { authToken }", async () => {
 		const { headers } = await capture(
-			new GeminiGenerateContentClient({ authToken: "dapi-token" }, "https://host/gemini/v1beta"),
+			new GeminiGenerateContentClient(
+				{ authToken: "dapi-token-secret" },
+				"https://host/gemini/v1beta",
+			),
 		);
 
-		expect(headers.get("authorization")).toBe("Bearer dapi-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-token-secret");
 		// A duplicated header would surface as a comma-joined value.
 		expect(headers.get("authorization")).not.toContain(",");
 		expect(headers.has("x-goog-api-key")).toBe(false);
@@ -147,21 +150,27 @@ describe("GeminiGenerateContentClient auth", () => {
 
 	it("preserves additive non-auth custom headers under Bearer auth", async () => {
 		const { headers } = await capture(
-			new GeminiGenerateContentClient({ authToken: "dapi-token" }, "https://host/gemini/v1beta", {
-				"x-tenant": "acme",
-			}),
+			new GeminiGenerateContentClient(
+				{ authToken: "dapi-token-secret" },
+				"https://host/gemini/v1beta",
+				{
+					"x-tenant": "acme",
+				},
+			),
 		);
 
 		expect(headers.get("x-tenant")).toBe("acme");
-		expect(headers.get("authorization")).toBe("Bearer dapi-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-token-secret");
 	});
 
 	it("uses the SDK's native x-goog-api-key scheme for { apiKey }", async () => {
 		const { headers } = await capture(
-			new GeminiGenerateContentClient({ apiKey: "goog-key" }, undefined, { "x-tenant": "acme" }),
+			new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }, undefined, {
+				"x-tenant": "acme",
+			}),
 		);
 
-		expect(headers.get("x-goog-api-key")).toBe("goog-key");
+		expect(headers.get("x-goog-api-key")).toBe("goog-key-secret");
 		expect(headers.get("authorization")).toBeNull();
 		expect(headers.get("x-tenant")).toBe("acme");
 	});
@@ -170,7 +179,7 @@ describe("GeminiGenerateContentClient auth", () => {
 describe("GeminiGenerateContentClient routing", () => {
 	it("targets the generateContent surface, not interactions", async () => {
 		const { url } = await capture(
-			new GeminiGenerateContentClient({ apiKey: "goog-key" }, "https://host/gemini/v1beta"),
+			new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }, "https://host/gemini/v1beta"),
 		);
 
 		expect(url).toContain("https://host/gemini/v1beta/models/gemini-2.5-pro:");
@@ -180,7 +189,7 @@ describe("GeminiGenerateContentClient routing", () => {
 
 	it("prefers the per-request base URL over the constructor value", async () => {
 		const { url } = await capture(
-			new GeminiGenerateContentClient({ apiKey: "goog-key" }, "https://ctor.example/v1beta"),
+			new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }, "https://ctor.example/v1beta"),
 		);
 		expect(url).toContain("https://ctor.example/v1beta/");
 
@@ -191,7 +200,7 @@ describe("GeminiGenerateContentClient routing", () => {
 		);
 		vi.stubGlobal("fetch", rawFetch.mock);
 		const client = new GeminiGenerateContentClient(
-			{ apiKey: "goog-key" },
+			{ apiKey: "goog-key-secret" },
 			"https://ctor.example/v1beta",
 		);
 		try {
@@ -214,7 +223,7 @@ describe("GeminiGenerateContentClient routing", () => {
 		getGeminiGenerateContentProfile.mockReturnValue(undefined);
 
 		await expect(
-			new GeminiGenerateContentClient({ apiKey: "goog-key" }).chat({
+			new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }).chat({
 				model: "mystery-endpoint",
 				messages: [{ role: "user", content: "hello" }],
 				cancellationToken,
@@ -238,7 +247,7 @@ describe("GeminiGenerateContentClient history", () => {
 	}
 
 	it("always sends full local history and never chains interaction IDs", async () => {
-		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key" }), {
+		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }), {
 			messages: chainedHistory(),
 		});
 
@@ -289,7 +298,7 @@ describe("GeminiGenerateContentClient history", () => {
 			},
 		];
 
-		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key" }), {
+		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }), {
 			messages,
 		});
 
@@ -311,7 +320,7 @@ describe("GeminiGenerateContentClient history", () => {
 			{ role: "user", content: "two" },
 		];
 
-		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key" }), {
+		const { body } = await capture(new GeminiGenerateContentClient({ apiKey: "goog-key-secret" }), {
 			messages,
 		});
 

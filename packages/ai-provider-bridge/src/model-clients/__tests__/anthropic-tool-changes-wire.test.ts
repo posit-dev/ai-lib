@@ -196,7 +196,7 @@ const routes: ClaudeRoute[] = [
 		transport: "anthropic",
 		betasIn: "header",
 		model: "claude-haiku-5-5",
-		client: () => new AnthropicClient({ apiKey: "sk-ant-test" }),
+		client: () => new AnthropicClient({ apiKey: "sk-ant-test-secret" }),
 	},
 	{
 		transport: "bedrock",
@@ -218,7 +218,7 @@ const routes: ClaudeRoute[] = [
 				{
 					project: "test-project",
 					location: "us-central1",
-					credentialSource: { kind: "brokered", accessToken: "test-token" },
+					credentialSource: { kind: "brokered", accessToken: "test-token-secret" },
 				},
 				logger,
 			),

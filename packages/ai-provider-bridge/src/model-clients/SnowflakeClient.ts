@@ -70,6 +70,9 @@ export interface SnowflakeSessionRefresh {
  */
 const SESSION_EXPIRED_CODE = "390112";
 
+/** Non-empty key for session auth; the session fetch wrapper replaces it on the wire. */
+const SESSION_AUTH_PLACEHOLDER = "session-auth-api-key";
+
 /** True if a Cortex response body signals an expired session token (390112). */
 function isSessionExpiredBody(bodyText: string): boolean {
 	// `"code"` may be a JSON string ("390112") or number (390112) — match both.
@@ -250,7 +253,7 @@ export class SnowflakeClient implements ModelClient {
 			? createAnthropic({
 					// Auth is applied by the session fetch wrapper; this placeholder key
 					// just satisfies the SDK (its x-api-key header is stripped there).
-					apiKey: "session-auth",
+					apiKey: SESSION_AUTH_PLACEHOLDER,
 					baseURL: baseUrl,
 					...(effectiveFetch && { fetch: effectiveFetch }),
 					...(headers && { headers }),
@@ -320,14 +323,14 @@ export class SnowflakeClient implements ModelClient {
 			}) ?? globalThis.fetch;
 		const compatFetch = createOpenAICompatibleFetchMiddleware(
 			"Snowflake",
-			this.isSessionAuth ? "session-auth" : this.token,
+			this.isSessionAuth ? SESSION_AUTH_PLACEHOLDER : this.token,
 			this.customHeaders,
 		)(wireFetch);
 		const effectiveFetch = this.isSessionAuth
 			? createSnowflakeSessionFetch(this.token, compatFetch, this.sessionRefresh)
 			: compatFetch;
 		const provider = createOpenAI({
-			apiKey: this.token || "sk-placeholder",
+			apiKey: this.token || "placeholder-api-key",
 			baseURL: baseUrl,
 			fetch: effectiveFetch,
 		});

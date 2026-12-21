@@ -91,26 +91,26 @@ describe("Notebooks-like consumer — config + credentials across the ai-lib sta
 		const store = new SingleFileStore({ filePath: join(dir, "data.json") });
 		// Seed a built-in api-key credential; leave the custom gateway to env.
 		await store.set<StoredProviderCredentials>(storageKeyFor("anthropic", "apikey"), {
-			apiKeyAuth: { apiKey: "sk-stored" },
+			apiKeyAuth: { apiKey: "sk-stored-secret" },
 		});
 
 		const backend = createStoreBackend({
 			store,
 			resolveAuthMethod,
-			env: { OPENAI_API_KEY: "sk-openai-env" },
+			env: { OPENAI_API_KEY: "sk-openai-env-secret" },
 		});
 		const credentials = createCredentialProvider({ backend });
 
 		// store hit
 		expect(await credentials.getCredentials("anthropic")).toEqual({
 			type: "apikey",
-			apiKey: "sk-stored",
+			apiKey: "sk-stored-secret",
 			baseUrl: undefined,
 		});
 		// env fallback
 		expect(await credentials.getCredentials("openai")).toEqual({
 			type: "apikey",
-			apiKey: "sk-openai-env",
+			apiKey: "sk-openai-env-secret",
 		});
 		// custom provider (widened ResolvedProviderId) — nothing stored/env → null
 		expect(await credentials.getCredentials("my-gateway")).toBeNull();
@@ -122,14 +122,14 @@ describe("Notebooks-like consumer — config + credentials across the ai-lib sta
 		// backend-agnostic: the SAME resolver surface works over EACH backend.
 		const hostBackend: Backend = {
 			getCredentials: async (id) =>
-				id === "anthropic" ? { type: "apikey", apiKey: "sk-from-host" } : null,
+				id === "anthropic" ? { type: "apikey", apiKey: "sk-from-host-secret" } : null,
 			onDidChangeCredentials: () => ({ dispose() {} }),
 		};
 		const credentials = createCredentialProvider({ backend: hostBackend });
 
 		expect(await credentials.getCredentials("anthropic")).toEqual({
 			type: "apikey",
-			apiKey: "sk-from-host",
+			apiKey: "sk-from-host-secret",
 		});
 		expect(await credentials.getCredentials("openai")).toBeNull();
 	});

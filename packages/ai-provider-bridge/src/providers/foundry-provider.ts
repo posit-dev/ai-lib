@@ -69,7 +69,7 @@ function createFoundryClientFactory(
 				credentialEnvironment,
 			);
 			return new OpenAIClient({
-				apiKey: "entra-token-managed",
+				apiKey: "entra-managed-api-key",
 				baseUrl: credentials.baseUrl,
 				apiMode: "completions",
 				customFetch: (delegate) => {
