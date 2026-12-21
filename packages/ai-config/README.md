@@ -248,7 +248,7 @@ await mutateProvidersConfig((current) => ({
 
 `MutateConfigOptions`: `configPath?`, `logger?`.
 
-#### `watchResolvedProviderCatalog(handler, opts): WatchCatalogHandle`
+#### `watchResolvedProviderCatalog(handler, opts): Disposable & { ready: Promise<void> }`
 
 The single watch seam. Debounced (~300ms), ancestor-aware `fs.watch` that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` settles once that initial snapshot is loaded, and `.dispose()` stops watching.
 
@@ -275,7 +275,7 @@ The per-provider classifier behind the watcher's category flags. Returns one ent
 
 #### Node-only types
 
-`LoadCatalogOptions`, `MutateConfigOptions`, `WatchCatalogOptions`, `WatchCatalogHandle`, `ProviderCatalogChange`, `ProviderCatalogEntryDiff`, `Disposable`, `LoggerLike`.
+`LoadCatalogOptions`, `MutateConfigOptions`, `WatchCatalogOptions`, `ProviderCatalogChange`, `ProviderCatalogEntryDiff`, `Disposable`, `LoggerLike`.
 
 ## `providers.json` shape
 
