@@ -375,6 +375,9 @@ function renderToolLoads(
 		if (references.has(load.toolCallId)) {
 			throw new Error(`toolLoads lists tool result "${load.toolCallId}" more than once`);
 		}
+		if (load.tools.length === 0) {
+			throw new Error(`toolLoads lists tool result "${load.toolCallId}" with no tools`);
+		}
 		for (const definition of load.tools) {
 			if (names.has(definition.name)) {
 				throw new Error(`toolLoads loads "${definition.name}" more than once`);

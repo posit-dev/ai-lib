@@ -378,9 +378,9 @@ messages.
 
 It throws before any network call when a name is loaded twice, a load names a ledger
 declaration, a loaded tool's live entry carries fields beyond a description and an input schema,
-a loaded `web_search` meets hosted search, or a `toolCallId` is listed twice, matches no tool
-result or several (IDs pair by position elsewhere, so an ambiguous one is refused rather than
-guessed), matches a provider-executed result, or names an error or denial output. It also throws
+a loaded `web_search` meets hosted search, or a `toolCallId` is listed twice, lists no tools,
+matches no tool result or several (IDs pair by position elsewhere, so an ambiguous one is refused
+rather than guessed), matches a provider-executed result, or names an error or denial output. It also throws
 when a `deferredTools` name is listed twice, is in `tools`, is loaded, is declared by the ledger
 (withdrawn included), or is `web_search` alongside hosted search.
 

@@ -1816,6 +1816,41 @@ describe("Deferred tools on the wire", () => {
 				toolLoads: [loadQueryDb, toolLoad("toolu_04", { query_db: queryDb })],
 			}),
 		).rejects.toThrow('toolLoads loads "query_db" more than once');
+		await expect(
+			request({ ...afterSecondLoad, toolLoads: [loadQueryDb, toolLoad("toolu_02", {})] }),
+		).rejects.toThrow('toolLoads lists tool result "toolu_02" more than once');
+		await expect(
+			request({ ...afterFirstLoad, toolLoads: [toolLoad("toolu_02", {})] }),
+		).rejects.toThrow('toolLoads lists tool result "toolu_02" with no tools');
+		// A loading result can't share its ID with a provider-executed result.
+		await expect(
+			request({
+				...afterFirstLoad,
+				messages: [
+					...afterFirstLoad.messages,
+					{
+						role: "assistant",
+						content: [
+							{
+								type: "tool-result",
+								toolCallId: "toolu_02",
+								toolName: "image_generation",
+								output: { type: "json", value: { status: "completed" } },
+							},
+						],
+					},
+				],
+			}),
+		).rejects.toThrow('tool result "toolu_02", which a provider-executed tool result also uses');
+		// A loaded `web_search` meets hosted search.
+		await expect(
+			request({
+				...beforeLoad,
+				messages: loadConversation.slice(0, 3),
+				webSearchEnabled: true,
+				toolLoads: [toolLoad("toolu_02", { web_search: lookupTicket })],
+			}),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 });

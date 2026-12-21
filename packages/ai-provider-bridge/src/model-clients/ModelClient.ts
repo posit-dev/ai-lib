@@ -138,9 +138,9 @@ export interface ModelClientChatParams {
 	 * `tools` entry of the same name, if any), after the eager and ledger
 	 * declarations, and send the loading tool result as its references only:
 	 * that result's output is not sent, so callers put nothing the model needs
-	 * there. A name may be loaded once, never by a tool the ledger declares;
-	 * the ledger's active set excludes loaded names. Absent or empty means no
-	 * loads.
+	 * there. Each entry loads at least one tool. A name may be loaded once,
+	 * never by a tool the ledger declares; the ledger's active set excludes
+	 * loaded names. Absent or empty means no loads.
 	 */
 	toolLoads?: readonly ToolLoad[];
 	/**
