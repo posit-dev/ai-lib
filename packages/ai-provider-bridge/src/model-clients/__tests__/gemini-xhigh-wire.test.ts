@@ -52,7 +52,7 @@ afterEach(() => {
 
 describe("Gemini 4 xhigh wire serialization", () => {
 	it("sends thinking_level xhigh on the Interactions API", async () => {
-		const provider = createGoogle({ apiKey: "test-key" });
+		const provider = createGoogle({ apiKey: "test-key-secret" });
 		const body = await captureBody(
 			provider.interactions(MODEL_ID),
 			buildInteractionsOptions({
@@ -67,7 +67,7 @@ describe("Gemini 4 xhigh wire serialization", () => {
 	it("sends thinkingLevel xhigh on generateContent", async () => {
 		const profile = getGeminiGenerateContentProfile(MODEL_ID);
 		if (!profile) throw new Error(`Expected a generateContent profile for ${MODEL_ID}`);
-		const provider = createGoogle({ apiKey: "test-key" });
+		const provider = createGoogle({ apiKey: "test-key-secret" });
 		const body = await captureBody(
 			provider(MODEL_ID),
 			buildGenerateContentOptions({ thinkingEffort: "xhigh", profile }),

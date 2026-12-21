@@ -37,7 +37,7 @@ const HOSTED_CREDENTIALS: ApiKeyCredentials = {
 
 const OSS_CREDENTIALS: ApiKeyCredentials = {
 	type: "apikey",
-	apiKey: "sk-upstream",
+	apiKey: "sk-upstream-secret",
 	baseUrl: "http://localhost:8787",
 };
 
@@ -45,7 +45,7 @@ const OSS_CREDENTIALS: ApiKeyCredentials = {
 const PROXY_URL = "https://proxy.example.com/portkey-streaming";
 const GATEWAY_CREDENTIALS: ApiKeyCredentials = {
 	type: "apikey",
-	apiKey: "pk-gateway",
+	apiKey: "pk-gateway-secret",
 	baseUrl: PROXY_URL,
 	customHeaders: { "x-corp-token": "corp" },
 	portkey: { keyType: "portkey" },
@@ -86,9 +86,9 @@ describe("resolvePortkeyConnection — key type matrix", () => {
 			chatHeaders: {
 				"x-corp-token": "corp",
 				"x-portkey-config": "cfg",
-				"x-portkey-api-key": "pk-gateway",
+				"x-portkey-api-key": "pk-gateway-secret",
 			},
-			discoveryHeaders: { "x-portkey-api-key": "pk-gateway", "x-corp-token": "corp" },
+			discoveryHeaders: { "x-portkey-api-key": "pk-gateway-secret", "x-corp-token": "corp" },
 		});
 	});
 
@@ -253,7 +253,7 @@ describe("resolvePortkeyConnection — header material", () => {
 		const connection = resolvePortkeyConnection(OSS_CREDENTIALS);
 		expect(connection.mode).toBe("oss");
 		if (connection.mode !== "oss") return;
-		expect(connection.upstreamKey).toBe("sk-upstream");
+		expect(connection.upstreamKey).toBe("sk-upstream-secret");
 		expect(connection.chatHeaders).toEqual({ "x-portkey-provider": "anthropic" });
 	});
 
@@ -482,7 +482,7 @@ describe("portkey model fetcher", () => {
 		expect(requests).toHaveLength(1);
 		expect(requests[0].url).toBe(`${PROXY_URL}/models`);
 		expect(requests[0].headers).toEqual({
-			"x-portkey-api-key": "pk-gateway",
+			"x-portkey-api-key": "pk-gateway-secret",
 			"x-corp-token": "corp",
 		});
 		expect(models.map((m) => m.id)).toEqual(["@anthropic-prod/claude-haiku-4-5"]);
@@ -731,7 +731,7 @@ describe("portkey client factory", () => {
 			protocol: "anthropic-messages",
 		});
 		expect(anthropicReq.url).toBe("http://localhost:8787/v1/messages");
-		expect(anthropicReq.headers.get("x-api-key")).toBe("sk-upstream");
+		expect(anthropicReq.headers.get("x-api-key")).toBe("sk-upstream-secret");
 		expect(anthropicReq.headers.get("x-portkey-provider")).toBe("anthropic");
 		expect(anthropicReq.headers.get("x-portkey-api-key")).toBeNull();
 
@@ -740,7 +740,7 @@ describe("portkey client factory", () => {
 			{ model: "gpt-5-mini", protocol: "openai-chat" },
 		);
 		expect(openaiReq.url).toBe("http://localhost:8787/v1/chat/completions");
-		expect(openaiReq.headers.get("authorization")).toBe("Bearer sk-upstream");
+		expect(openaiReq.headers.get("authorization")).toBe("Bearer sk-upstream-secret");
 		// User-supplied routing header wins over the anthropic default.
 		expect(openaiReq.headers.get("x-portkey-provider")).toBe("openai");
 	});
@@ -891,7 +891,7 @@ describe("portkey client factory", () => {
 				protocol,
 			});
 			expect(req.url).toBe(`${PROXY_URL}${path}`);
-			expect(req.headers.get("x-portkey-api-key")).toBe("pk-gateway");
+			expect(req.headers.get("x-portkey-api-key")).toBe("pk-gateway-secret");
 			expect(req.headers.get("x-corp-token")).toBe("corp");
 			expect(req.headers.get("authorization")).toBeNull();
 			expect(req.headers.get("x-api-key")).toBeNull();

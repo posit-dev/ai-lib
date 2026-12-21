@@ -10,6 +10,8 @@
 // (the inertness property the tests assert).
 
 import { writeFileSync } from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
 
 import { armLauncherDeathPipe } from "../../scripts/build-coordinator";
 
@@ -17,6 +19,11 @@ import { armLauncherDeathPipe } from "../../scripts/build-coordinator";
 // its asynchronous cleanup so the parent can prove cleanup ran to completion
 // even though it has torn down the child's stdout.
 const cleanupMarkerPath = process.argv[2];
+const tmpRoot = path.resolve(os.tmpdir());
+const tmpPrefix = tmpRoot.endsWith(path.sep) ? tmpRoot : tmpRoot + path.sep;
+if (cleanupMarkerPath && !path.resolve(cleanupMarkerPath).startsWith(tmpPrefix)) {
+	throw new Error(`Cleanup marker must be inside ${os.tmpdir()}: ${cleanupMarkerPath}`);
+}
 
 armLauncherDeathPipe(() => {
 	// Simulate in-flight coordinator output during the launcher-loss shutdown.

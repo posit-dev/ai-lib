@@ -320,7 +320,7 @@ describe("raw HTTP logging composition", () => {
 
 		const response = await sdkFetch!("https://x/chat/completions", {
 			method: "POST",
-			headers: { "content-type": "application/json", "x-api-key": "session-auth" },
+			headers: { "content-type": "application/json", "x-api-key": "session-auth-api-key" },
 			body: JSON.stringify({
 				model: "openai-gpt-5.2",
 				max_tokens: 128,
@@ -424,7 +424,7 @@ describe("raw HTTP logging composition", () => {
 		// Drive as the SDK would: it sets Authorization from the placeholder key.
 		const response = await sdkFetch!("http://localhost:11434/v1/chat/completions", {
 			method: "POST",
-			headers: { authorization: "Bearer sk-placeholder", "content-type": "application/json" },
+			headers: { authorization: "Bearer placeholder-api-key", "content-type": "application/json" },
 			body: "{}",
 		});
 		await response.text();
@@ -437,7 +437,9 @@ describe("raw HTTP logging composition", () => {
 	it("gemini generateContent: api-key mode installs raw logging", async () => {
 		vi.spyOn(globalThis, "fetch").mockResolvedValue(sseResponse(["data: [DONE]\n\n"]));
 
-		await new GeminiGenerateContentClient({ apiKey: "real-key" }).chat(params("gemini-2.5-pro"));
+		await new GeminiGenerateContentClient({ apiKey: "real-key-secret" }).chat(
+			params("gemini-2.5-pro"),
+		);
 		const sdkFetch = (createGoogle.mock.calls[0]?.[0] as SdkOptions | undefined)?.fetch;
 		expect(sdkFetch).toBeDefined();
 

@@ -3,8 +3,8 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import type { IncomingHttpHeaders, Server } from "node:http";
+import { Server } from "node:http";
+import type { IncomingHttpHeaders } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -91,7 +91,7 @@ function create() {
 async function startModelServer(
 	modelIdsFor: (authorization: string | undefined) => string[] = () => ["m1", "m2"],
 ): Promise<string> {
-	server = createServer((req, res) => {
+	server = new Server((req, res) => {
 		requestHeaders.push(req.headers);
 		requestUrls.push(req.url);
 		res.setHeader("content-type", "application/json");

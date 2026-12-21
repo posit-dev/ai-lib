@@ -187,7 +187,7 @@ afterEach(() => {
 });
 
 describe("AnthropicClient classifier cache breakpoints", () => {
-	const client = new AnthropicClient({ apiKey: "sk-ant-test" });
+	const client = new AnthropicClient({ apiKey: "sk-ant-test-secret" });
 
 	it("serializes the breakpoints on the marked transcript blocks, leaving header and evaluation unmarked", async () => {
 		const capture = stubFetchCapture();

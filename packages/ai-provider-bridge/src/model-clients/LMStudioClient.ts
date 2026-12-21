@@ -25,7 +25,7 @@ export class LMStudioClient implements ModelClient {
 		// LM Studio doesn't require API key - pass dummy string (LM Studio ignores auth headers)
 		// Use 'completions' API mode since LM Studio doesn't support the Responses API
 		this.openaiClient = new OpenAIClient({
-			apiKey: "lmstudio",
+			apiKey: "unused-api-key",
 			baseUrl: endpoint,
 			apiMode: "completions",
 			customHeaders,

@@ -71,9 +71,9 @@ describe("AnthropicClient auth config", () => {
 	});
 
 	it("sends Authorization: Bearer and no x-api-key for { authToken }", async () => {
-		const headers = await requestHeaders(new AnthropicClient({ authToken: "dapi-token" }));
+		const headers = await requestHeaders(new AnthropicClient({ authToken: "dapi-token-secret" }));
 
-		expect(headers.get("authorization")).toBe("Bearer dapi-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-token-secret");
 		expect(headers.get("x-api-key")).toBeNull();
 	});
 

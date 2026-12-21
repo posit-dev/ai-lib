@@ -38,7 +38,7 @@ describe("OpenRouterClient base URL routing", () => {
 	beforeEach(() => vi.clearAllMocks());
 
 	it("preserves the public apiKey and customHeaders constructor form", async () => {
-		const client = new OpenRouterClient("sk-or-test", { "x-tenant": "acme" });
+		const client = new OpenRouterClient("sk-or-test-secret", { "x-tenant": "acme" });
 		await client.chat({
 			model: "anthropic/claude-sonnet-4.6",
 			messages: [{ role: "user", content: "hello" }],
@@ -48,7 +48,7 @@ describe("OpenRouterClient base URL routing", () => {
 
 		expect(createOpenRouter).toHaveBeenCalledWith(
 			expect.objectContaining({
-				apiKey: "sk-or-test",
+				apiKey: "sk-or-test-secret",
 				baseURL: "https://openrouter.ai/api/v1",
 				headers: { "x-tenant": "acme" },
 			}),
@@ -69,7 +69,7 @@ describe("OpenRouterClient base URL routing", () => {
 			"acme-router",
 			{
 				type: "apikey",
-				apiKey: "sk-or-test",
+				apiKey: "sk-or-test-secret",
 				baseUrl: "https://router.example.com",
 				customHeaders: { "x-tenant": "acme" },
 			},
@@ -85,7 +85,7 @@ describe("OpenRouterClient base URL routing", () => {
 
 		expect(createOpenRouter).toHaveBeenCalledWith(
 			expect.objectContaining({
-				apiKey: "sk-or-test",
+				apiKey: "sk-or-test-secret",
 				baseURL: "https://router.example.com/api/v1",
 				headers: { "x-tenant": "acme" },
 			}),

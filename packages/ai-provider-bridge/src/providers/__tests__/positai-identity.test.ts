@@ -39,13 +39,16 @@ function createMockLogger(): Logger {
 	return { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn(), trace: vi.fn() };
 }
 
+/** Posit login signs its tokens with RS256, so test tokens must use it too. */
+const RS256_KEY = { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" } as const;
+
 async function createSigningKey(kid: string): Promise<SigningKey> {
 	const pair = await crypto.subtle.generateKey(
 		{
-			name: "RSASSA-PKCS1-v1_5",
+			name: RS256_KEY.name,
 			modulusLength: 2048,
 			publicExponent: new Uint8Array([1, 0, 1]),
-			hash: "SHA-256",
+			hash: RS256_KEY.hash,
 		},
 		true,
 		["sign", "verify"],

@@ -113,12 +113,12 @@ describe("createPositronBackend", () => {
 	});
 
 	it("shapes oauth credentials for positai", async () => {
-		mockGetSession.mockResolvedValue(makeSession("oauth-token"));
+		mockGetSession.mockResolvedValue(makeSession("oauth-token-secret"));
 		const backend = makeBackend();
 
 		expect(await backend.getCredentials("positai")).toEqual({
 			type: "oauth",
-			accessToken: "oauth-token",
+			accessToken: "oauth-token-secret",
 		});
 	});
 
@@ -219,13 +219,15 @@ describe("createPositronBackend", () => {
 
 	it("uses the primary scopes when a session exists there", async () => {
 		mockGetSession.mockImplementation(async (_id: string, scopes: string[]) =>
-			scopes.length === 1 && scopes[0] === "primary" ? makeSession("primary-token") : undefined,
+			scopes.length === 1 && scopes[0] === "primary"
+				? makeSession("primary-token-secret")
+				: undefined,
 		);
 		const backend = makeBackend();
 
 		expect(await backend.getCredentials("scoped-provider")).toEqual({
 			type: "apikey",
-			apiKey: "primary-token",
+			apiKey: "primary-token-secret",
 			baseUrl: undefined,
 			customHeaders: undefined,
 		});
@@ -238,24 +240,28 @@ describe("createPositronBackend", () => {
 		const wide = ["primary", "wide"];
 		mockGetSession.mockImplementation(async (_id: string, scopes: string[]) =>
 			scopes.length === wide.length && scopes.every((s, i) => s === wide[i])
-				? makeSession("wide-token")
+				? makeSession("wide-token-secret")
 				: undefined,
 		);
 		const backend = makeBackend();
 
-		expect(await backend.getCredentials("scoped-provider")).toMatchObject({ apiKey: "wide-token" });
+		expect(await backend.getCredentials("scoped-provider")).toMatchObject({
+			apiKey: "wide-token-secret",
+		});
 		expect(mockGetSession).toHaveBeenNthCalledWith(1, "scoped-auth", ["primary"], { silent: true });
 		expect(mockGetSession).toHaveBeenNthCalledWith(2, "scoped-auth", wide, { silent: true });
 	});
 
 	it("walks the fallback scope sets in order", async () => {
 		mockGetSession.mockImplementation(async (_id: string, scopes: string[]) =>
-			scopes.length === 1 && scopes[0] === "baseline" ? makeSession("baseline-token") : undefined,
+			scopes.length === 1 && scopes[0] === "baseline"
+				? makeSession("baseline-token-secret")
+				: undefined,
 		);
 		const backend = makeBackend();
 
 		expect(await backend.getCredentials("scoped-provider")).toMatchObject({
-			apiKey: "baseline-token",
+			apiKey: "baseline-token-secret",
 		});
 		// Walked all three scope sets: primary → wide → baseline.
 		expect(mockGetSession).toHaveBeenCalledTimes(3);
@@ -430,13 +436,13 @@ describe("createPositronBackend", () => {
 
 			await expect(backend.getCredentials(ACME)).resolves.toEqual({
 				type: "apikey",
-				apiKey: "key-for-Acme Gateway",
+				apiKey: `key-for-${ACME}`,
 				baseUrl: "https://gw.acme.test",
 				customHeaders: undefined,
 			});
 			await expect(backend.getCredentials(CONTOSO)).resolves.toEqual({
 				type: "apikey",
-				apiKey: "key-for-Contoso Gateway",
+				apiKey: `key-for-${CONTOSO}`,
 				baseUrl: "https://gw.contoso.test",
 				customHeaders: undefined,
 			});

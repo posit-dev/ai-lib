@@ -156,7 +156,7 @@ const CASES: CoalescingCase[] = [
 			registerGeminiProvider(registry, logger);
 			registerCustomGeminiProvider(registry, mintCustomProviderId(customId), logger);
 		},
-		credentials: { type: "apikey", apiKey: "gem-key-same" },
+		credentials: { type: "apikey", apiKey: "gem-key-same-secret" },
 		payload: {
 			models: [
 				{
@@ -235,8 +235,8 @@ describe("gemini URL-carried credential identity", () => {
 		registerGeminiPair(registry);
 
 		await Promise.all([
-			registry.getModelsForProvider("gemini", { type: "apikey", apiKey: "gem-key-a" }),
-			registry.getModelsForProvider("dup-gemini", { type: "apikey", apiKey: "gem-key-b" }),
+			registry.getModelsForProvider("gemini", { type: "apikey", apiKey: "gem-key-a-secret" }),
+			registry.getModelsForProvider("dup-gemini", { type: "apikey", apiKey: "gem-key-b-secret" }),
 		]);
 
 		expect(listCalls).toHaveLength(2);

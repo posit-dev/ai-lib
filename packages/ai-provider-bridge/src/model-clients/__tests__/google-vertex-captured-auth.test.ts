@@ -94,7 +94,7 @@ describe("GoogleVertexClient captured authentication", () => {
 	it("authenticates Gemini and Anthropic requests with a captured inline service account", async () => {
 		const captured = Object.freeze({
 			GOOGLE_CLIENT_EMAIL: "sa@project-id.iam.gserviceaccount.com",
-			GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+			GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 		});
 		const registry = new ProviderRegistry(logger);
 		registerGoogleVertexProvider(registry, logger, undefined, captured);
@@ -124,7 +124,7 @@ describe("GoogleVertexClient captured authentication", () => {
 			googleAuthOptions: {
 				credentials: {
 					client_email: "sa@project-id.iam.gserviceaccount.com",
-					private_key: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+					private_key: "fake-private-key-secret\nabc\nend",
 				},
 				scopes: ["https://www.googleapis.com/auth/cloud-platform"],
 			},
@@ -138,7 +138,7 @@ describe("GoogleVertexClient captured authentication", () => {
 	it("authenticates with a brokered token even when inline service-account variables are captured", async () => {
 		const captured = Object.freeze({
 			GOOGLE_CLIENT_EMAIL: "sa@project-id.iam.gserviceaccount.com",
-			GOOGLE_PRIVATE_KEY: "-----BEGIN PRIVATE KEY-----\\nabc\\n-----END PRIVATE KEY-----",
+			GOOGLE_PRIVATE_KEY: "fake-private-key-secret\\nabc\\nend",
 		});
 		const registry = new ProviderRegistry(logger);
 		registerGoogleVertexProvider(registry, logger, undefined, captured);
@@ -146,7 +146,7 @@ describe("GoogleVertexClient captured authentication", () => {
 			type: "google-cloud",
 			project: "project-id",
 			location: "us-central1",
-			accessToken: "brokered-token",
+			accessToken: "brokered-token-secret",
 		});
 		if (!client) throw new Error("google-vertex client factory was not registered");
 

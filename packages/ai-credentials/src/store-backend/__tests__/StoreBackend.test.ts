@@ -52,13 +52,13 @@ describe("createStoreBackend", () => {
 	describe("getCredentials — store then env then null", () => {
 		it("returns stored api-key credentials", async () => {
 			await store.set<StoredProviderCredentials>(storageKeyFor("anthropic", "apikey"), {
-				apiKeyAuth: { apiKey: "sk-stored", baseUrl: "https://gw.example" },
+				apiKeyAuth: { apiKey: "sk-stored-secret", baseUrl: "https://gw.example" },
 			});
 			const backend = createStoreBackend({ store, resolveAuthMethod, env: {} });
 
 			expect(await backend.getCredentials("anthropic")).toEqual({
 				type: "apikey",
-				apiKey: "sk-stored",
+				apiKey: "sk-stored-secret",
 				baseUrl: "https://gw.example",
 			});
 		});
@@ -145,12 +145,12 @@ describe("createStoreBackend", () => {
 		it("parses a tolerant legacy record (subset of fields) unchanged", async () => {
 			// Legacy api-key record with no `configured`/`authenticated` flags.
 			await store.set(storageKeyFor("anthropic", "apikey"), {
-				apiKeyAuth: { apiKey: "sk-legacy" },
+				apiKeyAuth: { apiKey: "sk-legacy-secret" },
 			});
 			const backend = createStoreBackend({ store, resolveAuthMethod, env: {} });
 			expect(await backend.getCredentials("anthropic")).toEqual({
 				type: "apikey",
-				apiKey: "sk-legacy",
+				apiKey: "sk-legacy-secret",
 				baseUrl: undefined,
 			});
 		});
@@ -524,13 +524,13 @@ describe("createStoreBackend", () => {
 
 		it("resolves stored api-key credentials for a custom provider id", async () => {
 			await store.set<StoredProviderCredentials>(storageKeyFor(CUSTOM_ID, "apikey"), {
-				apiKeyAuth: { apiKey: "sk-custom", baseUrl: "https://gw.custom" },
+				apiKeyAuth: { apiKey: "sk-custom-secret", baseUrl: "https://gw.custom" },
 			});
 			const backend = createStoreBackend({ store, resolveAuthMethod: resolveCustom, env: {} });
 
 			expect(await backend.getCredentials(CUSTOM_ID)).toEqual({
 				type: "apikey",
-				apiKey: "sk-custom",
+				apiKey: "sk-custom-secret",
 				baseUrl: "https://gw.custom",
 			});
 		});
@@ -708,7 +708,7 @@ describe("createStoreBackend", () => {
 		const SERVER_B = "https://connect-b.example";
 		const key = storageKeyFor("connect", "apikey");
 		const tokens = {
-			accessToken: "issued-by-a",
+			accessToken: "issued-by-a-secret",
 			refreshToken: "refresh-a",
 			expiresIn: 3600,
 			tokenType: "Bearer",
@@ -763,11 +763,11 @@ describe("createStoreBackend", () => {
 			});
 			expect(await store.get<StoredProviderCredentials>(key)).toMatchObject({
 				source: "oauth-device",
-				oauthAuth: { serverUrl: SERVER_A, tokenData: { accessToken: "issued-by-a" } },
+				oauthAuth: { serverUrl: SERVER_A, tokenData: { accessToken: "issued-by-a-secret" } },
 			});
-			expect(hooks.shapeToken("connect", "issued-by-a", grant)).toEqual({
+			expect(hooks.shapeToken("connect", "issued-by-a-secret", grant)).toEqual({
 				type: "apikey",
-				apiKey: "issued-by-a",
+				apiKey: "issued-by-a-secret",
 				baseUrl: SERVER_A,
 			});
 		});
@@ -852,7 +852,7 @@ describe("createStoreBackend", () => {
 					grantB,
 					async (refresh) => refresh?.tokens.accessToken,
 				),
-			).toBe("issued-by-a");
+			).toBe("issued-by-a-secret");
 		});
 
 		it("drops the old server's token when a different server is configured", async () => {
@@ -910,7 +910,7 @@ describe("createStoreBackend — legacy data.json byte-compatibility", () => {
 			"auth:anthropic:apikey": {
 				configured: true,
 				authenticated: true,
-				apiKeyAuth: { apiKey: "sk-legacy-anthropic" },
+				apiKeyAuth: { apiKey: "sk-legacy-anthropic-secret" },
 			},
 			"auth:ollama:local": {
 				configured: true,
@@ -953,7 +953,7 @@ describe("createStoreBackend — legacy data.json byte-compatibility", () => {
 		// Existing records parse and resolve to runtime credentials.
 		expect(await backend.getCredentials("anthropic")).toEqual({
 			type: "apikey",
-			apiKey: "sk-legacy-anthropic",
+			apiKey: "sk-legacy-anthropic-secret",
 			baseUrl: undefined,
 		});
 		expect(await backend.getCredentials("ollama")).toEqual({

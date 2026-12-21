@@ -521,6 +521,11 @@ function formatResponseFile(response: Response, body: Buffer, terminal: StreamTe
 }
 
 function writeLogFile(outputDir: string, baseName: string, suffix: string, contents: Buffer): void {
+	// Unreachable today: withRawHttpLogging sanitizes every component of the
+	// base name. The guard makes it evident that no log file leaves outputDir.
+	if (/[\\/]/.test(baseName)) {
+		return;
+	}
 	// Forward slash works on Windows for fs calls; avoids importing node:path.
 	const finalPath = `${outputDir}/${baseName}-${suffix}.http`;
 	// Publish via temp file + rename: an existing final path always holds

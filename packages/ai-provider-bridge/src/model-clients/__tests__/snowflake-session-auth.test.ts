@@ -50,7 +50,7 @@ const mockLogger: Logger = {
 };
 
 const BASE_URL = "https://acct.snowflakecomputing.com/api/v2/cortex";
-const SESSION_TOKEN = "sess-tok-123";
+const SESSION_TOKEN = "sess-tok-123-secret";
 
 // Claude models route through the Anthropic Messages API; others through OpenAI.
 const CLAUDE_MODEL = "claude-opus-4-7";
@@ -103,12 +103,12 @@ describe("SnowflakeClient auth schemes", () => {
 	});
 
 	it("bearer scheme: Anthropic route uses authToken, no fetch override, forwards custom headers verbatim", async () => {
-		await new SnowflakeClient("bearer-xyz", BASE_URL, "bearer", { "x-gateway": "keep-me" }).chat(
-			params(CLAUDE_MODEL),
-		);
+		await new SnowflakeClient("bearer-xyz-secret", BASE_URL, "bearer", {
+			"x-gateway": "keep-me",
+		}).chat(params(CLAUDE_MODEL));
 
 		const opts = anthropicOptions();
-		expect(opts.authToken).toBe("bearer-xyz");
+		expect(opts.authToken).toBe("bearer-xyz-secret");
 		expect(opts.apiKey).toBeUndefined();
 		expect(opts.fetch).toBeUndefined();
 		// customHeaders are additive gateway headers only — passed through untouched.
@@ -124,13 +124,13 @@ describe("SnowflakeClient auth schemes", () => {
 
 		const opts = anthropicOptions();
 		// The placeholder key satisfies the SDK; real auth is applied by the wrapper.
-		expect(opts.apiKey).toBe("session-auth");
+		expect(opts.apiKey).toBe("session-auth-api-key");
 		expect(opts.authToken).toBeUndefined();
 		expect(opts.headers).toEqual({ "x-gateway": "keep-me" });
 
 		// Drive the installed fetch wrapper as the SDK would (SDK sets x-api-key).
 		await opts.fetch?.("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		const sent = outgoingHeaders(fetchSpy);
@@ -151,7 +151,10 @@ describe("SnowflakeClient auth schemes", () => {
 		expect(opts.fetch).toBeDefined();
 
 		await opts.fetch?.("https://x/chat/completions", {
-			headers: { Authorization: "Bearer session-auth", "x-api-key": "session-auth" },
+			headers: {
+				Authorization: "Bearer session-auth-api-key",
+				"x-api-key": "session-auth-api-key",
+			},
 			body: JSON.stringify({ max_tokens: 10, messages: [] }),
 		});
 
@@ -197,21 +200,23 @@ describe("Snowflake provider factory seam", () => {
 		await client.chat(params(CLAUDE_MODEL));
 
 		const opts = anthropicOptions();
-		expect(opts.apiKey).toBe("session-auth");
+		expect(opts.apiKey).toBe("session-auth-api-key");
 		expect(opts.authToken).toBeUndefined();
 
-		await opts.fetch?.("https://x/v1/messages", { headers: { "x-api-key": "session-auth" } });
+		await opts.fetch?.("https://x/v1/messages", {
+			headers: { "x-api-key": "session-auth-api-key" },
+		});
 		expect(outgoingHeaders(fetchSpy).get("authorization")).toBe(
 			`Snowflake Token="${SESSION_TOKEN}"`,
 		);
 	});
 
 	it("maps an unflagged credential to Bearer auth", async () => {
-		const client = createClient({ type: "apikey", apiKey: "bearer-xyz", baseUrl: BASE_URL });
+		const client = createClient({ type: "apikey", apiKey: "bearer-xyz-secret", baseUrl: BASE_URL });
 		await client.chat(params(CLAUDE_MODEL));
 
 		const opts = anthropicOptions();
-		expect(opts.authToken).toBe("bearer-xyz");
+		expect(opts.authToken).toBe("bearer-xyz-secret");
 		expect(opts.fetch).toBeUndefined();
 	});
 });
@@ -285,7 +290,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		const wrapper = await sessionFetch(refresh(reauthenticate));
 		const result = await wrapper("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		// Refreshed *this* connection, not whatever might be selected.
@@ -319,7 +324,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		const wrapper = await sessionFetch(refresh(reauthenticate));
 		const result = await wrapper("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		expect(reauthenticate).not.toHaveBeenCalled();
@@ -336,7 +341,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		const wrapper = await sessionFetch(refresh(reauthenticate));
 		const result = await wrapper("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		expect(reauthenticate).not.toHaveBeenCalled();
@@ -352,7 +357,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		const wrapper = await sessionFetch(refresh(reauthenticate));
 		const result = await wrapper("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		expect(reauthenticate).toHaveBeenCalledTimes(1);
@@ -385,7 +390,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		await client.chat(params(CLAUDE_MODEL));
 		await anthropicOptions().fetch?.("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		expect(reauthenticate).toHaveBeenCalledWith("A");
@@ -413,7 +418,7 @@ describe("SnowflakeClient session-token expiry (390112)", () => {
 
 		await client.chat(params(CLAUDE_MODEL));
 		await anthropicOptions().fetch?.("https://x/v1/messages", {
-			headers: { "x-api-key": "session-auth" },
+			headers: { "x-api-key": "session-auth-api-key" },
 		});
 
 		expect(reauthenticate).toHaveBeenCalledWith("built-in-session");

@@ -69,7 +69,7 @@ describe("resolveCredentialsFromEnv", () => {
 		expect(
 			resolveCredentialsFromEnv("bedrock", {
 				AWS_ACCESS_KEY_ID: "AKIA123",
-				AWS_SECRET_ACCESS_KEY: "secret456",
+				AWS_SECRET_ACCESS_KEY: "secret-456",
 				AWS_REGION: "us-west-2",
 				AWS_PROFILE: "dev",
 			}),
@@ -78,7 +78,7 @@ describe("resolveCredentialsFromEnv", () => {
 			region: "us-west-2",
 			profile: "dev",
 			accessKeyId: "AKIA123",
-			secretAccessKey: "secret456",
+			secretAccessKey: "secret-456",
 			sessionToken: undefined,
 		});
 	});
@@ -87,7 +87,7 @@ describe("resolveCredentialsFromEnv", () => {
 		expect(
 			resolveCredentialsFromEnv("bedrock", {
 				AWS_ACCESS_KEY_ID: "AKIA123",
-				AWS_SECRET_ACCESS_KEY: "secret456",
+				AWS_SECRET_ACCESS_KEY: "secret-456",
 				AWS_SESSION_TOKEN: "token789",
 				AWS_REGION: "eu-west-1",
 			}),
@@ -96,7 +96,7 @@ describe("resolveCredentialsFromEnv", () => {
 			region: "eu-west-1",
 			profile: undefined,
 			accessKeyId: "AKIA123",
-			secretAccessKey: "secret456",
+			secretAccessKey: "secret-456",
 			sessionToken: "token789",
 		});
 	});
@@ -112,7 +112,7 @@ describe("resolveCredentialsFromEnv", () => {
 		expect(
 			resolveCredentialsFromEnv("bedrock", {
 				AWS_ACCESS_KEY_ID: "AKIA123",
-				AWS_SECRET_ACCESS_KEY: "secret456",
+				AWS_SECRET_ACCESS_KEY: "secret-456",
 			}),
 		).toMatchObject({ type: "aws-credentials", region: "us-east-1" });
 	});
@@ -132,7 +132,7 @@ describe("resolveCredentialsFromEnv", () => {
 	describe("Workbench-managed Databricks profile", () => {
 		it("ignores DATABRICKS_TOKEN when DATABRICKS_CONFIG_FILE is Workbench-managed", () => {
 			const env = {
-				DATABRICKS_TOKEN: "shell-pat",
+				DATABRICKS_TOKEN: "shell-pat-secret",
 				DATABRICKS_CONFIG_FILE: "/home/user/.posit-workbench/databricks/cfg",
 			};
 			expect(resolveCredentialsFromEnv("databricks", env)).toBeNull();
@@ -141,7 +141,7 @@ describe("resolveCredentialsFromEnv", () => {
 
 		it("ignores DATABRICKS_TOKEN from a captured environment when Workbench manages the profile", () => {
 			const captured = captureProviderEnvironment(["databricks"], {
-				DATABRICKS_TOKEN: "shell-pat",
+				DATABRICKS_TOKEN: "shell-pat-secret",
 				DATABRICKS_CONFIG_FILE: "/home/user/.posit-workbench/databricks/cfg",
 			});
 			expect(resolveCredentialsFromEnv("databricks", captured.environment)).toBeNull();
@@ -150,12 +150,12 @@ describe("resolveCredentialsFromEnv", () => {
 
 		it("reads DATABRICKS_TOKEN when the config file is not Workbench-managed", () => {
 			const env = {
-				DATABRICKS_TOKEN: "shell-pat",
+				DATABRICKS_TOKEN: "shell-pat-secret",
 				DATABRICKS_CONFIG_FILE: "/home/user/.databrickscfg",
 			};
 			expect(resolveCredentialsFromEnv("databricks", env)).toEqual({
 				type: "apikey",
-				apiKey: "shell-pat",
+				apiKey: "shell-pat-secret",
 			});
 		});
 	});

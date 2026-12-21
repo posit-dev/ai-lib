@@ -173,9 +173,13 @@ function runHygieneCheck(filePaths?: string[]): HygieneCheckResult {
 	// Find files missing copyright.
 	const missingCopyright: string[] = [];
 	for (const file of files) {
-		if (!hasCopyright(file)) {
+		const resolvedFile = path.resolve(file);
+		if (!resolvedFile.startsWith(projectRoot + path.sep)) {
+			throw new Error(`Hygiene check only covers files in ${projectRoot}; got ${file}`);
+		}
+		if (!hasCopyright(resolvedFile)) {
 			// Make path relative to project root for cleaner output
-			const relativePath = path.relative(projectRoot, file);
+			const relativePath = path.relative(projectRoot, resolvedFile);
 			missingCopyright.push(relativePath);
 		}
 	}

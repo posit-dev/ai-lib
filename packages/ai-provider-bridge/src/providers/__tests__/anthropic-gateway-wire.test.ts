@@ -32,7 +32,7 @@ const GATEWAY_API_BASE = "https://gateway.example.com/v1";
 
 const gatewayCredentials: ApiKeyCredentials = {
 	type: "apikey",
-	apiKey: "gateway-token",
+	apiKey: "gateway-token-secret",
 	// A stale or catalog-merged base URL the marker must override.
 	baseUrl: "https://elsewhere.example.com/v1",
 	anthropic: { gateway: { apiBaseUrl: GATEWAY_API_BASE } },
@@ -84,7 +84,7 @@ describe("Anthropic gateway credentials", () => {
 			const [url, init] = capture.single();
 			expect(String(url)).toBe(`${GATEWAY_API_BASE}/messages`);
 			const headers = new Headers(init?.headers);
-			expect(headers.get("authorization")).toBe("Bearer gateway-token");
+			expect(headers.get("authorization")).toBe("Bearer gateway-token-secret");
 			expect(headers.get("x-api-key")).toBeNull();
 		},
 	);
@@ -98,7 +98,7 @@ describe("Anthropic gateway credentials", () => {
 		const [url, init] = capture.single();
 		expect(url).toBe(`${GATEWAY_API_BASE}/models`);
 		const headers = new Headers(init?.headers);
-		expect(headers.get("authorization")).toBe("Bearer gateway-token");
+		expect(headers.get("authorization")).toBe("Bearer gateway-token-secret");
 		expect(headers.get("x-api-key")).toBeNull();
 		expect(models.map((model) => [model.id, model.supportsWebSearch])).toEqual([
 			["claude-sonnet-4-6", false],

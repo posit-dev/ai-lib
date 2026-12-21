@@ -31,7 +31,7 @@ function createClient(): GoogleVertexClient {
 	return new GoogleVertexClient({
 		project: "test-project",
 		location: "us-central1",
-		credentialSource: { kind: "brokered", accessToken: "test-token" },
+		credentialSource: { kind: "brokered", accessToken: "test-token-secret" },
 	});
 }
 

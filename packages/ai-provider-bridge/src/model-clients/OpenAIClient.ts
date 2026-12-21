@@ -144,7 +144,7 @@ export class OpenAIClient implements ModelClient {
 				: loggedFetch;
 		const headers = safeSdkCustomHeaders(this.customHeaders);
 		const provider = createOpenAI({
-			apiKey: isEmptyKey ? "sk-placeholder" : this.apiKey,
+			apiKey: isEmptyKey ? "placeholder-api-key" : this.apiKey,
 			...(effectiveBaseUrl && { baseURL: effectiveBaseUrl }),
 			...(effectiveFetch && { fetch: effectiveFetch }),
 			...(headers && { headers }),

@@ -172,7 +172,7 @@ const VERTEX_CREDENTIALS: ProviderCredentials = {
 	type: "google-cloud",
 	project: "test-project",
 	location: "us-central1",
-	accessToken: "static-vertex-token",
+	accessToken: "static-vertex-token-secret",
 };
 
 const OLLAMA_CREDENTIALS: ProviderCredentials = {
@@ -621,7 +621,7 @@ describe("default direct-provider User-Agent (wire)", () => {
 
 			const models = await createRegistry().getModelsForProvider("snowflake-cortex", {
 				type: "apikey",
-				apiKey: "pat-token",
+				apiKey: "pat-token-secret",
 				baseUrl: "https://acct.snowflakecomputing.com",
 				customHeaders: { "X-Snowflake-Authorization-Token-Type": "PROGRAMMATIC_ACCESS_TOKEN" },
 			});

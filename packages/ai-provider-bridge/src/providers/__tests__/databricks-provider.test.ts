@@ -43,7 +43,7 @@ const MODEL_SERVICES_URL = `${MODEL_SERVICES_PATH}?page_size=100&view=FULL`;
 
 const CREDENTIALS = {
 	type: "apikey" as const,
-	apiKey: "dapi-test-token",
+	apiKey: "dapi-test-token-secret",
 	baseUrl: HOST,
 };
 
@@ -610,7 +610,7 @@ describe("registerDatabricksProvider model fetcher", () => {
 
 		for (const call of workspace.fetchMock.mock.calls) {
 			expect(call[1]?.headers).toEqual({
-				Authorization: "Bearer dapi-test-token",
+				Authorization: "Bearer dapi-test-token-secret",
 				"x-databricks-use-coding-agent-mode": "true",
 			});
 		}
@@ -645,7 +645,7 @@ describe("registerDatabricksProvider model fetcher", () => {
 
 		const models = await registry.getModelsForProvider("databricks", {
 			type: "apikey",
-			apiKey: "dapi-test-token",
+			apiKey: "dapi-test-token-secret",
 		});
 
 		expect(models).toEqual([]);
@@ -1036,7 +1036,7 @@ describe("registerDatabricksProvider auth and headers", () => {
 			protocol: "anthropic-messages",
 		});
 
-		expect(headers.get("authorization")).toBe("Bearer dapi-test-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-test-token-secret");
 		expect(headers.get("x-api-key")).toBeNull();
 		expect(headers.get("x-databricks-use-coding-agent-mode")).toBe("true");
 	});
@@ -1044,7 +1044,7 @@ describe("registerDatabricksProvider auth and headers", () => {
 	it("sends Bearer and additive custom headers on the OpenAI routes", async () => {
 		const headers = await chatHeaders({ model: "my-custom-chat-model", protocol: "openai-chat" });
 
-		expect(headers.get("authorization")).toBe("Bearer dapi-test-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-test-token-secret");
 		expect(headers.get("x-databricks-use-coding-agent-mode")).toBe("true");
 	});
 
@@ -1054,7 +1054,7 @@ describe("registerDatabricksProvider auth and headers", () => {
 			protocol: "google-generative",
 		});
 
-		expect(headers.get("authorization")).toBe("Bearer dapi-test-token");
+		expect(headers.get("authorization")).toBe("Bearer dapi-test-token-secret");
 		// A duplicated header would surface as a comma-joined value.
 		expect(headers.get("authorization")).not.toContain(",");
 		expect(headers.has("x-goog-api-key")).toBe(false);
@@ -1075,7 +1075,7 @@ describe("registerDatabricksProvider credential validation", () => {
 		expect(() =>
 			registry.getClientForProvider("databricks", {
 				type: "oauth",
-				accessToken: "some-token",
+				accessToken: "some-token-secret",
 			}),
 		).toThrow(/requires API key credentials/);
 	});
@@ -1084,7 +1084,7 @@ describe("registerDatabricksProvider credential validation", () => {
 		expect(() =>
 			registry.getClientForProvider("databricks", {
 				type: "apikey",
-				apiKey: "dapi-test-token",
+				apiKey: "dapi-test-token-secret",
 			}),
 		).toThrow(/workspace host/);
 	});

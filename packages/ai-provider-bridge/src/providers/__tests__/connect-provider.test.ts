@@ -1460,7 +1460,7 @@ describe("connect chat routing", () => {
 		registerConnectProvider(registry, logger);
 		await registry.getModelsForProvider("posit-connect", credentials);
 
-		const otherSession = { ...credentials, apiKey: "tok-other-user" };
+		const otherSession = { ...credentials, apiKey: "tok-other-user-secret" };
 		const client = registry.getClientForProvider("posit-connect", otherSession)!;
 
 		await expect(
@@ -1478,7 +1478,7 @@ describe("connect chat routing", () => {
 		const registry = new ProviderRegistry(logger);
 		registerConnectProvider(registry, logger);
 		const firstSession = credentials;
-		const secondSession = { ...credentials, apiKey: "tok-other-user" };
+		const secondSession = { ...credentials, apiKey: "tok-other-user-secret" };
 
 		await registry.getModelsForProvider("posit-connect", firstSession);
 		await registry.getModelsForProvider("posit-connect", secondSession);
