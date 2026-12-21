@@ -34,9 +34,9 @@ source as `"*"` workspace dependencies.
   can't silently alter the disk format. `typechecks/shape-guard.typecheck.ts`
   fails `npm run check-types` until both sides match. See "Shape Guard" in
   `memory-bank/aiConfig.md`.
-- `ai-credentials`'s `providerEnvMappings.ts` has an `-external` variant with
-  an empty map, because external builds have no secret env vars. The consuming
-  app's build config swaps it in.
+- `ai-credentials`'s `providerEnvRegistry.ts` has an `-external` variant with
+  an empty registry, because external builds have no secret env vars. The
+  consuming app's build config swaps it in.
 
 ## Architecture
 
