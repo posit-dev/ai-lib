@@ -35,6 +35,9 @@ import { withRawHttpLogging } from "./raw-http-logging";
  */
 const ANONYMOUS_API_KEY_SENTINEL = "pa-anonymous-api-key";
 
+/** Anthropic's Messages API, for a client given no URL. */
+const ANTHROPIC_API_URL = "https://api.anthropic.com/v1";
+
 /**
  * How this client authenticates to the Anthropic Messages API.
  *
@@ -74,8 +77,10 @@ export class AnthropicClient implements ModelClient {
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
 		// Per-request routing override wins over the constructor value. The URL is
 		// trusted as given — bare-host correction happens at the config seam
-		// (see base-url.ts), not here.
-		const effectiveBaseUrl = params.baseUrl ?? this.baseURL;
+		// (see base-url.ts), not here. With neither, Anthropic's own API: the SDK
+		// would otherwise read `ANTHROPIC_BASE_URL`, an endpoint the host that
+		// supplied these URLs never saw or classified.
+		const effectiveBaseUrl = (params.baseUrl ?? this.baseURL) || ANTHROPIC_API_URL;
 		const headers = safeSdkCustomHeaders(this.customHeaders);
 		// Anonymous mode (auth-less custom providers): a sentinel key keeps the
 		// SDK from inheriting ANTHROPIC_API_KEY, and a stripping middleware
@@ -100,7 +105,7 @@ export class AnthropicClient implements ModelClient {
 			: loggedFetch;
 		const provider = createAnthropic({
 			...(isAnonymous ? { apiKey: ANONYMOUS_API_KEY_SENTINEL } : anthropicAuthSettings(this.auth)),
-			...(effectiveBaseUrl && { baseURL: effectiveBaseUrl }),
+			baseURL: effectiveBaseUrl,
 			...(effectiveFetch && { fetch: effectiveFetch }),
 			...(headers && { headers }),
 		});
