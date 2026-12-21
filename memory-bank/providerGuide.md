@@ -276,7 +276,7 @@ inputSchema }` replacing or re-offering a declared tool, or `{ kind: "web_search
   hosted web search inline when `webSearchBaseline` is `false`).
 - `tools` and `webSearchEnabled` stay the active state, so the ledger is ignorable: other routes,
   and clients that never read it, are correct. The ledger's folded active local tools must equal
-  `tools` by name, and its folded web-search active state must equal `Boolean(webSearchEnabled)`.
+  `tools` by name (less any names `toolLoads` loads, see below), and its folded web-search active state must equal `Boolean(webSearchEnabled)`.
 
 `projectAnthropicTools` (`src/model-clients/anthropic-tool-projection.ts`) is the single
 renderer. It sends every declared tool in its declared wording (additions with
@@ -326,7 +326,8 @@ depends on the model: models in `rejectsEagerInputStreaming` get
 `anthropic_beta`, outside those three fields.) Golden bodies in
 `anthropic-tool-changes-wire.test.ts` (fixtures under `__tests__/goldens/`) sample each
 transport's requests and fail when a body or beta drifts from the golden of the current revision.
-`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed. The check can't
+`UPDATE_RENDERING_GOLDENS=1` regenerates only goldens whose revision changed, and adds a new case
+to a golden of the current revision without touching its stored cases. The check can't
 prove a bump: a golden deleted and regenerated, or edited by hand, under the same revision passes,
 so a changed golden without a revision bump is a review finding.
 
@@ -339,6 +340,41 @@ It compares the listed models with each other on one build, so an SDK change tha
 suffixed model the same way passes; the manual base-revision bump rule still covers that. The
 listed models are regression evidence, not a runtime guarantee for other models. The goldens and
 the guard run in ai-lib's CI against its own lockfile, not in PA's test suite.
+
+## Deferred tools (`toolLoads`)
+
+A host that lists some tools by name only lets the model load them with a tool call. To keep a
+load from changing the cached prefix, `ModelClientChatParams.toolLoads` names, per loading tool
+result (`toolCallId`), the definitions it loaded (`ToolLoad` / `ToolLoadDefinition` in
+`src/model-clients/ModelClient.ts`). `tools` stays the full callable set, loaded tools included,
+so a client that ignores `toolLoads` sends them eagerly and is still correct. Absent or empty
+means no loads, and the body is byte-identical to a request without the field.
+
+`projectAnthropicTools` renders loads on the five Claude clients:
+
+- Each loaded tool is declared in its loaded wording with `deferLoading: true`, validated by the
+  `tools` entry of the same name if there is one (a tool whose server went away keeps its
+  declaration and can't be validated). Loaded declarations come after every other declaration,
+  hosted `web_search` and ledger additions included, in first-load order (`toolOrder` is set).
+- The loading tool result becomes `content` output: its text (JSON is stringified, provider
+  options kept) followed by one `custom` part per loaded tool with
+  `providerOptions.anthropic = { type: "tool-reference", toolName }`, which the SDK sends as a
+  `tool_reference` block.
+- With a ledger, the ledger owns eager tools and loads own loaded ones: the ledger's active set
+  must equal `tools` less the loaded names, and a load may not name a tool the ledger declares,
+  withdrawn ones included.
+
+It throws before any network call when a name is loaded twice, a load names a ledger
+declaration, a loaded tool's live entry carries fields beyond a description and an input schema,
+a loaded `web_search` meets hosted search, or a `toolCallId` is listed twice, matches no tool
+result or several (IDs pair by position elsewhere, so an ambiguous one is refused rather than
+guessed), matches a provider-executed result, or names an error or denial output.
+
+The installed SDK adds no beta for `defer_loading` or `tool_reference` on any transport; a load
+request carries the same betas as the request without it. Golden cases `loads` and `ledgerLoads`
+in `anthropic-tool-changes-wire.test.ts` record each transport's body. Whether each provider
+needs a beta of its own for deferred declarations is a live wire question, not something the
+goldens show.
 
 ## Custom Headers Support
 
