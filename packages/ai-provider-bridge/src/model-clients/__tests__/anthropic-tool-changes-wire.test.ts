@@ -1548,6 +1548,11 @@ const loadConversation: ModelMessage[] = [
 ];
 const loadQueryDb = toolLoad("toolu_02", { query_db: queryDb });
 const loadExportCsv = toolLoad("toolu_04", { export_csv: exportCsv });
+const lookupTicket = functionTool("Look up a ticket");
+/** Definitions to declare up front, by name. */
+function deferredTools(tools: Record<string, AiToolWithJsonSchema>): ToolLoad["tools"] {
+	return toolLoad("unused", tools).tools;
+}
 
 const beforeLoad: RequestParams = {
 	messages: loadConversation.slice(0, 1),
@@ -1562,6 +1567,23 @@ const afterSecondLoad: RequestParams = {
 	messages: loadConversation.slice(0, 7),
 	tools: { read, load_tools: loadTools, query_db: queryDb, export_csv: exportCsv },
 	toolLoads: [loadQueryDb, loadExportCsv],
+};
+/** {@link beforeLoad}, {@link afterFirstLoad} and {@link afterSecondLoad} with the rest declared up front. */
+const deferredBeforeLoad: RequestParams = {
+	...beforeLoad,
+	deferredTools: deferredTools({
+		export_csv: exportCsv,
+		lookup_ticket: lookupTicket,
+		query_db: queryDb,
+	}),
+};
+const deferredAfterFirstLoad: RequestParams = {
+	...afterFirstLoad,
+	deferredTools: deferredTools({ export_csv: exportCsv, lookup_ticket: lookupTicket }),
+};
+const deferredAfterSecondLoad: RequestParams = {
+	...afterSecondLoad,
+	deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
 };
 /** {@link afterSecondLoad} with a ledger that adds `write` before the first reply. */
 const ledgerAfterSecondLoad: RequestParams = {
@@ -1609,10 +1631,7 @@ describe("Deferred tools on the wire", () => {
 					{
 						type: "tool_result",
 						tool_use_id: "toolu_02",
-						content: [
-							{ type: "text", text: "Loaded: query_db." },
-							{ type: "tool_reference", tool_name: "query_db" },
-						],
+						content: [{ type: "tool_reference", tool_name: "query_db" }],
 					},
 				],
 			});
@@ -1648,6 +1667,119 @@ describe("Deferred tools on the wire", () => {
 	it("declares loaded tools after hosted web search", async () => {
 		const [request] = await send(anthropicRoute, { ...afterFirstLoad, webSearchEnabled: true });
 		expect(toolNames(request.body)).toEqual(["read", "load_tools", "web_search", "query_db"]);
+	});
+
+	it.each(routes)(
+		"declares deferredTools after every other declaration, unreferenced, on $transport",
+		async (route) => {
+			const [eager, before, first, second] = await send(
+				route,
+				beforeLoad,
+				deferredBeforeLoad,
+				deferredAfterFirstLoad,
+				deferredAfterSecondLoad,
+			);
+			const eagerTools = arrayField(eager.body, "tools");
+			expect(arrayField(before.body, "tools").slice(0, eagerTools.length)).toEqual(eagerTools);
+			expect(arrayField(before.body, "tools").slice(eagerTools.length)).toEqual([
+				expect.objectContaining({ name: "export_csv", defer_loading: true }),
+				expect.objectContaining({ name: "lookup_ticket", defer_loading: true }),
+				expect.objectContaining({ name: "query_db", defer_loading: true }),
+			]);
+			expect(withoutFields(before.body, "tools")).toEqual(withoutFields(eager.body, "tools"));
+			// A load moves a name from the deferred declarations to the loaded ones.
+			expect(toolNames(first.body).slice(eagerTools.length)).toEqual([
+				"query_db",
+				"export_csv",
+				"lookup_ticket",
+			]);
+			expect(toolNames(second.body).slice(eagerTools.length)).toEqual([
+				"query_db",
+				"export_csv",
+				"lookup_ticket",
+			]);
+			expect(JSON.stringify(arrayField(second.body, "messages"))).not.toContain("lookup_ticket");
+			for (const request of [before, first, second]) {
+				expect(toolChangeBetas(request)).toEqual([]);
+			}
+		},
+	);
+
+	it("declares deferredTools after a ledger's declarations and loads", async () => {
+		const [request] = await send(anthropicRoute, {
+			...ledgerAfterSecondLoad,
+			deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
+		});
+		expect(toolNames(request.body)).toEqual([
+			"read",
+			"load_tools",
+			"write",
+			"query_db",
+			"export_csv",
+			"lookup_ticket",
+		]);
+		expect(arrayField(request.body, "tools")[5]).toEqual(
+			expect.objectContaining({ defer_loading: true }),
+		);
+	});
+
+	it("rejects deferredTools it can't declare before sending", async () => {
+		const request = (params: RequestParams) =>
+			anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
+		await expect(
+			request({ ...beforeLoad, deferredTools: deferredTools({ read }) }),
+		).rejects.toThrow('deferredTools lists "read", which tools offers');
+		await expect(
+			request({ ...afterFirstLoad, deferredTools: [...deferredTools({ query_db: queryDb })] }),
+		).rejects.toThrow('deferredTools lists "query_db", which tools offers');
+		const { query_db: _queryDb, ...withoutQueryDb } = afterFirstLoad.tools ?? {};
+		await expect(
+			request({
+				...afterFirstLoad,
+				tools: withoutQueryDb,
+				deferredTools: deferredTools({ query_db: queryDb }),
+			}),
+		).rejects.toThrow('deferredTools lists "query_db", which toolLoads loads');
+		const lookup = deferredTools({ lookup_ticket: lookupTicket });
+		await expect(request({ ...beforeLoad, deferredTools: [...lookup, ...lookup] })).rejects.toThrow(
+			'deferredTools lists "lookup_ticket" more than once',
+		);
+		await expect(
+			request({
+				...ledgerAfterSecondLoad,
+				tools: { read, load_tools: loadTools, query_db: queryDb, export_csv: exportCsv },
+				toolLedger: {
+					declared: [
+						declare("read", read, true),
+						declare("load_tools", loadTools, true),
+						declare("write", write, false),
+					],
+					webSearchBaseline: false,
+					changes: [
+						{ messageIndex: 1, add: ["write"], remove: [], define: [] },
+						{ messageIndex: 3, add: [], remove: ["write"], define: [] },
+					],
+				},
+				deferredTools: deferredTools({ write }),
+			}),
+		).rejects.toThrow('deferredTools lists "write", which the toolLedger declares');
+		const webSearch = deferredTools({ web_search: lookupTicket });
+		await expect(
+			request({ ...beforeLoad, webSearchEnabled: true, deferredTools: webSearch }),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		await expect(
+			request({
+				...beforeLoad,
+				webSearchEnabled: true,
+				toolLedger: {
+					declared: [declare("read", read, true), declare("load_tools", loadTools, true)],
+					webSearchBaseline: true,
+					changes: [],
+				},
+				deferredTools: webSearch,
+			}),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
 	it("rejects loads it can't render before sending", async () => {
@@ -1694,7 +1826,14 @@ describe("Deferred tools on the wire", () => {
 
 const GOLDEN_DIR = join(__dirname, "goldens", "anthropic-tool-changes");
 
-const GOLDEN_CASES = ["noLedger", "ledger", "loads", "ledgerLoads"] as const;
+const GOLDEN_CASES = [
+	"noLedger",
+	"ledger",
+	"loads",
+	"ledgerLoads",
+	"deferred",
+	"ledgerDeferred",
+] as const;
 type GoldenCase = (typeof GOLDEN_CASES)[number];
 
 interface GoldenRequest {
@@ -1713,6 +1852,11 @@ const goldenCases: Record<GoldenCase, RequestParams> = {
 	ledger: secondTurn,
 	loads: afterSecondLoad,
 	ledgerLoads: ledgerAfterSecondLoad,
+	deferred: deferredAfterFirstLoad,
+	ledgerDeferred: {
+		...ledgerAfterSecondLoad,
+		deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
+	},
 };
 
 function goldenPath(transport: ClaudeTransport): string {
@@ -1758,14 +1902,18 @@ function goldenMismatch(
 
 describe.each(routes)("$transport golden bodies", (route) => {
 	it("match the golden stored with its rendering revision", async () => {
-		const [noLedger, ledger, loads, ledgerLoads] = await send(
+		const [noLedger, ledger, loads, ledgerLoads, deferred, ledgerDeferred] = await send(
 			route,
-			goldenCases.noLedger,
-			goldenCases.ledger,
-			goldenCases.loads,
-			goldenCases.ledgerLoads,
+			...GOLDEN_CASES.map((goldenCase) => goldenCases[goldenCase]),
 		);
-		const captured: Record<GoldenCase, WireRequest> = { noLedger, ledger, loads, ledgerLoads };
+		const captured: Record<GoldenCase, WireRequest> = {
+			noLedger,
+			ledger,
+			loads,
+			ledgerLoads,
+			deferred,
+			ledgerDeferred,
+		};
 		const revision = renderingRevision(route.transport, route.model);
 		// Only a revision bump rewrites a golden; a golden of the current revision
 		// fails on drift, and only gains cases it lacks. (Deleting it first would
@@ -1799,6 +1947,8 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		expect(toolChangeBetas(captured.ledger)).toEqual(TOOL_CHANGE_BETAS);
 		expect(toolChangeBetas(captured.loads)).toEqual([]);
 		expect(toolChangeBetas(captured.ledgerLoads)).toEqual(TOOL_CHANGE_BETAS);
+		expect(toolChangeBetas(captured.deferred)).toEqual([]);
+		expect(toolChangeBetas(captured.ledgerDeferred)).toEqual(TOOL_CHANGE_BETAS);
 	});
 });
 

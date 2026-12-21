@@ -341,25 +341,37 @@ suffixed model the same way passes; the manual base-revision bump rule still cov
 listed models are regression evidence, not a runtime guarantee for other models. The goldens and
 the guard run in ai-lib's CI against its own lockfile, not in PA's test suite.
 
-## Deferred tools (`toolLoads`)
+## Deferred tools (`toolLoads`, `deferredTools`)
 
 A host that lists some tools by name only lets the model load them with a tool call. To keep a
 load from changing the cached prefix, `ModelClientChatParams.toolLoads` names, per loading tool
 result (`toolCallId`), the definitions it loaded (`ToolLoad` / `ToolLoadDefinition` in
 `src/model-clients/ModelClient.ts`). `tools` stays the full callable set, loaded tools included,
-so a client that ignores `toolLoads` sends them eagerly and is still correct. Absent or empty
-means no loads, and the body is byte-identical to a request without the field.
+so a client that ignores `toolLoads` sends them eagerly and is still correct.
+`ModelClientChatParams.deferredTools` lists the tools that can still be loaded: declared, but not
+callable, loaded or ledger-declared. Other clients ignore it, which is correct since those tools
+aren't offered. Absent or empty fields add nothing, and the body is byte-identical to a request
+without them.
 
-`projectAnthropicTools` renders loads on the five Claude clients:
+Claude keys its cache on whether any deferred declaration exists (a flat 93 input tokens), not on
+how many there are or what they say. Without `deferredTools`, the conversation's first load adds
+the first deferred declaration and rewrites the whole cached prefix. Declaring the loadable tools
+from the first request means a load only moves a name from `deferredTools` to `toolLoads` and adds
+messages.
+
+`projectAnthropicTools` renders both on the five Claude clients:
 
 - Each loaded tool is declared in its loaded wording with `deferLoading: true`, validated by the
   `tools` entry of the same name if there is one (a tool whose server went away keeps its
   declaration and can't be validated). Loaded declarations come after every other declaration,
   hosted `web_search` and ledger additions included, in first-load order (`toolOrder` is set).
-- The loading tool result becomes `content` output: its text (JSON is stringified, provider
-  options kept) followed by one `custom` part per loaded tool with
+- The loading tool result becomes `content` output of one `custom` part per loaded tool with
   `providerOptions.anthropic = { type: "tool-reference", toolName }`, which the SDK sends as a
-  `tool_reference` block.
+  `tool_reference` block. Its own output is not sent: Claude rejects a `tool_result` that mixes
+  references with other content. Callers put nothing the model needs there, and a cache
+  breakpoint goes on the tool result part, not its output.
+- Each of `deferredTools` is declared with `deferLoading: true` after the loaded tools, in the
+  given order, and nothing references it.
 - With a ledger, the ledger owns eager tools and loads own loaded ones: the ledger's active set
   must equal `tools` less the loaded names, and a load may not name a tool the ledger declares,
   withdrawn ones included.
@@ -368,13 +380,15 @@ It throws before any network call when a name is loaded twice, a load names a le
 declaration, a loaded tool's live entry carries fields beyond a description and an input schema,
 a loaded `web_search` meets hosted search, or a `toolCallId` is listed twice, matches no tool
 result or several (IDs pair by position elsewhere, so an ambiguous one is refused rather than
-guessed), matches a provider-executed result, or names an error or denial output.
+guessed), matches a provider-executed result, or names an error or denial output. It also throws
+when a `deferredTools` name is listed twice, is in `tools`, is loaded, is declared by the ledger
+(withdrawn included), or is `web_search` alongside hosted search.
 
 The installed SDK adds no beta for `defer_loading` or `tool_reference` on any transport; a load
-request carries the same betas as the request without it. Golden cases `loads` and `ledgerLoads`
-in `anthropic-tool-changes-wire.test.ts` record each transport's body. Whether each provider
-needs a beta of its own for deferred declarations is a live wire question, not something the
-goldens show.
+request carries the same betas as the request without it. Golden cases `loads`, `ledgerLoads`,
+`deferred` and `ledgerDeferred` in `anthropic-tool-changes-wire.test.ts` record each transport's
+body. Live checks on 2026-12-21 found no transport (Anthropic, Posit AI, Bedrock, Vertex,
+Snowflake) needs a beta for either.
 
 ## Custom Headers Support
 
