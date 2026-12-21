@@ -29,12 +29,17 @@
  * enterprise-gateway headers (e.g. Databricks
  * `x-databricks-use-coding-agent-mode`, tenancy or routing markers).
  *
- * Headers are additive only. SDK/provider-managed header names
- * (`Authorization`, `x-api-key`, `anthropic-version`, `Content-Type`, etc.)
- * are ignored, as are custom headers whose names collide with headers already
- * populated by the provider-specific request path. `User-Agent` is the one
- * exception: an explicit value replaces the default Posit Assistant identity,
- * and the SDK's library tokens are appended after it.
+ * Empty values and SDK-managed header names (`Authorization`, `x-api-key`,
+ * `anthropic-version`, `Content-Type`, etc.) are ignored on every path. For
+ * any other name that a request already carries, the path decides:
+ *
+ * - Raw discovery fetches and fetch middleware keep the existing header.
+ * - Clients that pass these through an AI SDK's `headers` option leave it to
+ *   the SDK, where the custom value usually replaces the provider-level header.
+ *
+ * So don't rely on a collision being ignored. `User-Agent` composes instead:
+ * an explicit value replaces the default Posit Assistant identity, and any SDK
+ * library tokens follow it.
  */
 export interface ApiKeyCredentials {
 	type: "apikey";
@@ -164,7 +169,7 @@ export interface GoogleCloudCredentials {
  * does not supply one. A fresh entra configuration is synthesized from the
  * provider catalog and never persisted to the credential store.
  *
- * `customHeaders` follows the same additive policy as API-key credentials;
+ * `customHeaders` follows the same policy as API-key credentials;
  * an explicit `User-Agent` replaces the default Posit Assistant identity while
  * preserving the SDK's appended library tokens.
  */

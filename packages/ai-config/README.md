@@ -19,10 +19,10 @@ No entry imports `vscode`. Legacy Positron settings reach the loader through the
 
 The three filesystem seams (`ai-config/node`):
 
-- **`loadProviderCatalogReport(opts)`** — canonical read entry point; returns `{ catalog, issues }`.
+- **`loadProviderCatalogReport(opts)`** — canonical read entry point; returns `{ catalog, agentEngines, agentEnginesProvenance, issues }`.
 - **`loadResolvedProviderCatalog(opts)`** — compatibility wrapper returning the report's bare catalog.
 - **`mutateProvidersConfig(mutator, opts)`** — cross-process-safe read-modify-write.
-- **`watchResolvedProviderCatalog(handler, opts)`** — emits typed `ProviderCatalogChange` events (`enabledChanged`, `connectionChanged`, `modelsChanged`, `issuesChanged`).
+- **`watchResolvedProviderCatalog(handler, opts)`** — emits typed `ProviderCatalogChange` events (`enabledChanged`, `connectionChanged`, `modelsChanged`, `agentEnginesChanged`, `issuesChanged`).
 
 ## API Reference
 
@@ -107,7 +107,7 @@ interface ResolvedProvider {
 
 The one sanctioned producer of the branded `CustomProviderId`. Validates the id against built-in, reserved-key, and unsafe-object-key collisions; **throws** if the id is empty, collides with a built-in id, is a reserved key (`default`, `custom`), or is the unsafe object key `__proto__`.
 
-#### `resolveProviderCatalogReport(opts): { catalog, issues }`
+#### `resolveProviderCatalogReport(opts): ProviderCatalogReport`
 
 The **deep resolver seam** — the one place that owns the entire precedence stack. It takes an ordered list of `ProviderConfigSource`s and returns a fully resolved catalog together with structured issues for any relaxed overlay dropped during merged-result recovery. Hosts only _contribute sources_; precedence knowledge lives here. The reconstructed merged config is sealed by the full runtime schema before catalog construction.
 
@@ -115,7 +115,12 @@ The **deep resolver seam** — the one place that owns the entire precedence sta
 function resolveProviderCatalogReport(opts: {
   sources: readonly ProviderConfigSource[]; // any order — ranked by `kind`
   envVars?: Record<string, string | undefined>; // non-secret connection source ranked below enforced (default {})
-}): { catalog: readonly ResolvedProvider[]; issues: readonly SourcedConfigIssue[] };
+}): {
+  catalog: readonly ResolvedProvider[];
+  agentEngines: AgentEnginesConfig; // merged by precedence; {} when no layer sets one
+  agentEnginesProvenance: ResolvedAgentEnginesProvenance; // which layer decided each `enabled` and ACP agent
+  issues: readonly SourcedConfigIssue[];
+};
 ```
 
 `resolveProviderCatalog(opts)` remains the bare-catalog compatibility wrapper and preserves its
@@ -201,12 +206,14 @@ import { AI_CONFIG_DIR, PROVIDERS_CONFIG_PATH } from "ai-config/node";
 // ~/.posit/ai  and  ~/.posit/ai/providers.json
 ```
 
-#### `loadProviderCatalogReport(opts): Promise<{ catalog, issues }>`
+#### `loadProviderCatalogReport(opts): Promise<LoadedProviderCatalogReport>`
 
-The canonical read seam. Assembles source-read reports (each shaped as `{ source?, issues }`), delegates precedence to `resolveProviderCatalogReport`, and returns one complete issue snapshot beside the catalog. Source readers never log; this one-shot orchestrator renders the completed report once. The JSONC user-file reader salvages valid siblings at whole-provider-block granularity. Admin env fragments (parsed as strict JSON) are salvaged too: unrecognized keys are removed and invalid blocks dropped, each with a warning; only an unusable payload is ignored whole. Legacy Positron readers reconstruct their current issues on every read, so a fixed-then-rebroken setting can recur correctly.
+The canonical read seam. Assembles source-read reports (each shaped as `{ source?, issues }`), delegates precedence to `resolveProviderCatalogReport`, and returns its result: the catalog, the resolved `agentEngines` with their provenance, and one complete issue snapshot. Source readers never log; this one-shot orchestrator renders the completed report once. The JSONC user-file reader salvages valid siblings at whole-provider-block granularity. Admin env fragments (parsed as strict JSON) are salvaged too: unrecognized keys are removed and invalid blocks dropped, each with a warning; only an unusable payload is ignored whole. Legacy Positron readers reconstruct their current issues on every read, so a fixed-then-rebroken setting can recur correctly.
 
 ```ts
-const { catalog, issues } = await loadProviderCatalogReport({ envVars: process.env });
+const { catalog, agentEngines, agentEnginesProvenance, issues } = await loadProviderCatalogReport({
+  envVars: process.env,
+});
 ```
 
 `loadResolvedProviderCatalog(opts)` remains a compatibility wrapper returning `.catalog`.
@@ -221,6 +228,8 @@ const { catalog, issues } = await loadProviderCatalogReport({ envVars: process.e
 | `envVars`                         | Required environment for non-secret connection fields (ranked below `enforced`) and enforced/default fragments. Hosts that delete fragment variables from `process.env` must pass an environment that retains their values. There is no ambient fallback. Pass `process.env` for live reads. |
 | `legacyPositronSettings?`         | A `LegacySettingsReader` (`get`/`watch`) over the legacy Positron settings. Its presence enables the `legacy-positron` layer (user-set channel) in both the load and watch paths.                                                                                                            |
 | `legacyPositronEnforcedSettings?` | `true` enables the `legacy-positron-enforced` layer (the `POSITRON_ENFORCED_SETTINGS` admin channel) in both the load and watch paths. Independent of `legacyPositronSettings`.                                                                                                              |
+| `hostDefaults?`                   | Config the host supplies beneath the user's file, ranked `default` after the `POSIT_AI_PROVIDERS_DEFAULT` fragment. For host-specific values such as an OAuth client id.                                                                                                                     |
+| `transformSource?`                | Transform applied to every loaded source before resolution, for "what-if" queries. Load path only; the watcher ignores it.                                                                                                                                                                   |
 | `logger?`                         | `LoggerLike` for diagnostics/validation warnings.                                                                                                                                                                                                                                            |
 
 #### `mutateProvidersConfig(mutator, opts?): Promise<boolean>`
@@ -239,9 +248,9 @@ await mutateProvidersConfig((current) => ({
 
 `MutateConfigOptions`: `configPath?`, `logger?`.
 
-#### `watchResolvedProviderCatalog(handler, opts): Disposable`
+#### `watchResolvedProviderCatalog(handler, opts): Disposable & { ready: Promise<void> }`
 
-The single watch seam. Debounced (~300ms), ancestor-aware `fs.watch` that reloads and compares both the catalog and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. Returns a `Disposable` — call `.dispose()` to stop.
+The single watch seam. Debounced (~300ms), ancestor-aware `fs.watch` that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` settles once that initial snapshot is loaded, and `.dispose()` stops watching.
 
 ```ts
 const sub = watchResolvedProviderCatalog(
@@ -249,6 +258,7 @@ const sub = watchResolvedProviderCatalog(
     if (change.enabledChanged) reregisterProviders(change.catalog);
     if (change.connectionChanged) invalidateModelCaches(change.catalog);
     if (change.modelsChanged) refreshModelLists(change.catalog);
+    if (change.agentEnginesChanged) updateAgentEngines(change.agentEngines);
     if (change.issuesChanged) replaceConfigIssues(change.issues);
   },
   { envVars: process.env },
@@ -257,7 +267,7 @@ const sub = watchResolvedProviderCatalog(
 sub.dispose();
 ```
 
-`WatchCatalogOptions` extends `LoadCatalogOptions`. The `ProviderCatalogChange` event carries the full new `catalog`, complete `issues`, and four flags: `enabledChanged`, `connectionChanged`, `modelsChanged`, and `issuesChanged`.
+`WatchCatalogOptions` extends `LoadCatalogOptions`. The `ProviderCatalogChange` event carries the full new `catalog`, `agentEngines`, `agentEnginesProvenance`, complete `issues`, and five flags: `enabledChanged`, `connectionChanged`, `modelsChanged`, `agentEnginesChanged`, and `issuesChanged`.
 
 #### `diffProviderCatalogs(previous, current): readonly ProviderCatalogEntryDiff[]`
 
@@ -324,7 +334,7 @@ Config flows through **assemble sources → resolve → watch**:
 
 1. **Assemble sources**: the node seam reads a report from each user/env/legacy layer. The user file is salvaged block-by-block; admin fragments are salvaged tolerantly (unknown keys removed, invalid blocks dropped, warnings only); an unusable payload is ignored whole.
 2. **Resolve** (`resolveProviderCatalogReport`): rank the sources by kind (`enforced` > `legacy-positron-enforced` > connection env > `user` > `legacy-positron` > `default`), fold them low → high, runtime-validate the result, and return the catalog plus any overlay-drop issues.
-3. **Watch** (`watchResolvedProviderCatalog`): debounced (~300ms), ancestor-aware watch over every source that re-resolves and structurally diffs both catalog and issue snapshots.
+3. **Watch** (`watchResolvedProviderCatalog`): debounced (~300ms), ancestor-aware watch over every source that re-resolves and structurally diffs the catalog, `agentEngines` and issue snapshots.
 
 The file read path parses JSONC and degrades gracefully: syntax failures become issues and `{}`;
 schema failures salvage valid siblings. Serialized environment fragments remain strict JSON.
