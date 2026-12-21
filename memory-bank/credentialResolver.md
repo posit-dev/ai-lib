@@ -1,459 +1,439 @@
 ---
 title: Credential Resolver & Persisted Formats
-description: The ai-credentials resolver surface (getCredentials / startAuthentication / mutateCredentials), host-selected backends, root-owned OAuth acquisition and refresh, the Databricks source/concurrency model, the StoredProviderCredentials on-disk format, the env resolver, and the storageKeyFor persisted-identifier scheme.
+description: >-
+  The ai-credentials resolver, backends, sign-in attempts, OAuth refresh
+  and renewal, Databricks, Connect and Claude gateway grants, the
+  data.json record format, AWS key mutations, env resolution and storage
+  keys. Read before changing credential resolution or anything persisted.
 package: ai-credentials
 ---
 
 # Credential Resolver & Persisted Formats
 
-This document covers the resolver half of `ai-credentials`: how a provider ID
-becomes usable token material, how acquisition attempts and stored records stay
-consistent, and the contracts that are persisted to disk. The store primitive
-itself (`SingleFileStore`), entrypoint purity invariants, and disk I/O
-guarantees are covered in [aiCredentialStore.md](./aiCredentialStore.md).
+`ai-credentials` turns a provider ID into usable token material, keeps sign-in
+attempts consistent with stored records, and owns what is persisted. The file
+underneath is covered in [aiCredentialStore.md](aiCredentialStore.md).
 
 ## The credential resolver surface
 
-The public seam separates interactive acquisition from the runtime credential
-material consumed by model clients:
+`createCredentialProvider({ backend })` wraps a host-selected `Backend` in the
+`CredentialProvider` surface. Interactive acquisition is separate from the
+runtime material that model clients consume: `getCredentials` is the resolution
+path for every source and returns only bridge-ready material, while
+`startAuthentication` drives sign-in. Providers that the backend's OAuth hooks
+handle go through the acquisition engine; everything else goes to
+`backend.getCredentials`.
 
-- `getCredentials(providerId)` is the resolution path for every source and
-  returns only bridge-ready material.
-- `startAuthentication(providerId)` returns a device-code or authorization-code
-  challenge with an opaque attempt ID. A second process-local attempt for the
-  same provider returns `already-in-progress`.
-- `cancelAuthentication(attemptId)` is attempt-scoped.
-- `getAuthenticationAttemptOutcome(attemptId)` reports `pending`, `succeeded`,
-  `failed` (with its error), `cancelled`, or `superseded` for an attempt this
-  process started (`undefined` when unknown; the last 100 settled outcomes are
-  kept). Only the engine knows whether a commit was its own, so hosts settle
-  attempt UI from this rather than provider status. A pending attempt is
-  checked against the store (`holdsAuthentication`): once another process
-  replaced, cleared, or completed its pending record, it stops polling without
-  writing and reports `superseded`. An in-process `mutateCredentials` that
-  cancels the attempt also reports `superseded`.
-- Store-backed consumers receive `MutableCredentialProvider`, whose
-  `mutateCredentials()` accepts replace/clear operations plus an atomic AWS
-  update operation. The AWS operation updates region/profile while explicitly
-  preserving, replacing, or clearing manual keys under the store lock;
-  configuration UIs can therefore edit non-secret settings without receiving or
-  accidentally erasing stored secrets. Disk records, generations, readiness,
-  tombstones, and file locks do not escape that module.
-- The backend injects grant configuration and an authorization-code receiver.
-  The acquisition engine owns PKCE S256, state, polling, exchanges, token
-  validation, proactive refresh, refresh-token rotation, and process-local M2M
-  caching without provider-name branches.
+Provider IDs are plain strings (`ResolvedProviderId`), so custom catalog
+providers (`ai-config`'s branded `CustomProviderId`) work without an import edge
+from `ai-credentials` to `ai-config`.
 
-The older `getAccessToken` and `startDeviceAuth` methods remain temporary
-source-compatibility adapters while downstream consumers migrate; when
-generalized acquisition hooks are present they route through that same
-controller, so compatibility calls share its one-attempt and generation
-guarantees.
+`getAccessToken` and `startDeviceAuth` are source-compatibility adapters for
+consumers that haven't migrated; new callers shouldn't use them. They run over
+the same engine, so they share its one-attempt and generation guarantees. A
+backend without OAuth hooks returns null or rejects. A second `startDeviceAuth`
+rejects instead of returning a status.
 
-`createCredentialProvider({ backend })` wraps any `Backend` into the full
-`CredentialProvider` resolver surface, returning a `CredentialProviderHandle`:
+Hosts call `cancelDeviceAuth(providerId)` on logout to stop an active sign-in,
+and `dispose()` on shutdown, which resolves once outstanding attempts settle.
+Neither interrupts an attempt whose final write has begun.
 
-```
-getCredentials(providerId): Promise<ProviderCredentials | null>
-getAccessToken(providerId): Promise<string | null>
-startDeviceAuth(providerId): Promise<DeviceAuthInfo>
-onDidChangeCredentials(cb: (providerIds: string[]) => void): Disposable
-cancelDeviceAuth(providerId): void   // cancel in-flight polling, e.g. on logout
-dispose(): Promise<void>             // durably terminalizes active attempts
-```
+### Starting a sign-in
 
-Provider IDs are plain **strings** (`ResolvedProviderId`) so custom catalog
-providers (branded `CustomProviderId` from `ai-config`) are first-class without
-an `ai-credentials → ai-config` import edge.
+`startAuthentication` rejects if setup fails or the provider has no interactive
+flow. Otherwise it returns one of four statuses. The types cover host-run flows
+as well as the engine's own. The engine itself produces only `device-code` and
+`authorization-code` challenges and `already-in-progress`.
 
-Routing inside `createCredentialProvider`:
+- `started` carries a challenge with an opaque attempt ID. Callers show what the
+  challenge asks for and cancel with `cancelAuthentication(attemptId)`.
+  - A `code-entry` challenge has no callback. The user pastes a code from the
+    provider's page, so the host shows a code field and submits the code through
+    its own auth service. `CredentialProvider` has no method for it.
+  - An `external-browser` challenge means an external process, such as a spawned
+    `gcloud` CLI, owns the browser flow. Callers show its `instructions`. `url`
+    is absent when the process opens the browser itself and no URL is known up
+    front, so callers must not depend on it.
+- `already-in-progress` means an attempt for this provider is already running,
+  or being set up, in this process. No attempt was created and no attempt ID is
+  returned. Callers should report a pending sign-in, not a failure.
+- `completed` means sign-in succeeded without a challenge, for example a silent
+  token refresh that needed no browser. No attempt was created. Callers should
+  refetch auth status and models.
+- `unavailable` (with a `reason`) means the provider can't be authenticated in
+  this environment, for example a missing CLI or no configured SSO profile. No
+  attempt was created. Callers should show the reason and fall back to a
+  configuration UI.
 
-- `getCredentials` — providers the backend exposes acquisition hooks for
-  route through the acquisition engine; everything else defers to
-  `backend.getCredentials`.
-- `getAccessToken` / `startDeviceAuth` — compatibility adapters over the
-  acquisition engine; a backend without acquisition hooks has no OAuth
-  support (null / rejection).
+### Attempt outcomes
+
+`getAuthenticationAttemptOutcome(attemptId)` reports `pending`, `succeeded`,
+`failed` (with its error), `cancelled` or `superseded`, and `undefined` for an
+unknown or long-settled ID (the history is bounded). Only the engine knows
+whether a commit was its own, so hosts must settle attempt UI from this, not
+from provider status.
+
+`superseded` means something else replaced, cleared or completed the stored
+record the attempt was signing in to, and the attempt's own token, if any, was
+not stored:
+
+- A query on a pending attempt checks the store (`holdsAuthentication`). If
+  another process changed the pending record, the attempt stops polling without
+  writing.
+- An in-process `mutateCredentials` for the provider also supersedes it. If the
+  mutation throws, it wrote nothing and the attempt keeps going.
+- Once an attempt's own final write has begun, cancellation and replacement
+  leave it to settle. The store orders the writes and the commit result decides
+  the outcome, so a committed sign-in is never reported as stopped.
+
+### Mutating stored credentials
+
+Store-backed consumers receive `MutableCredentialProvider`, which adds
+`getCredentialStatus` and `mutateCredentials`. Mutations replace or clear a
+source, or apply one of the two AWS updates (see
+[On-disk format](#on-disk-format--storedprovidercredentials)). Disk records,
+generations, tombstones and file locks don't escape this module. Host-owned
+backends intentionally omit mutation.
+
+One `AcquisitionEngine` per provider handle owns every OAuth acquisition and
+refresh flow: RFC 8628 device code, authorization code with PKCE S256, client
+credentials and refresh. It has no provider-name branches. The backend injects
+grant configuration and, for authorization code, a callback receiver.
 
 ## Backends — the host-selected material seam
 
-A `Backend` yields runtime credential _material_ for a provider and, for
-device-flow OAuth providers, supplies OAuth _config_ + token _persistence_
-hooks. **Host selection is a build-time choice** via conditional exports;
-`vscode` never loads outside Positron.
+A `Backend` yields runtime credential material and, for OAuth providers,
+supplies the grant config and token persistence hooks. A host imports the one it
+needs from a separate entry point, so `vscode` never loads outside Positron.
 
-```mermaid
-flowchart TD
-    root["createCredentialProvider({ backend })<br/>root-owned OAuth device-flow + refresh (RFC 8628)"]
-    store["ai-credentials/store-backend<br/>createStoreBackend<br/>store → env → null · OAuth hooks"]
-    pos["ai-credentials/positron<br/>createPositronBackend<br/>vscode.authentication · no OAuth hooks"]
-    store -->|injected| root
-    pos -->|injected| root
-```
+- `createStoreBackend` (`ai-credentials/store-backend`), for Node hosts and
+  standalone consumers, resolves stored record, then environment, then null. It
+  maps persisted records to runtime credentials and supplies the OAuth hooks
+  when `oauthConfigForProvider` is given.
+- `createPositronBackend` (`ai-credentials/positron`) wraps
+  `vscode.authentication` and shapes the session token with `shapeCredentials`.
+  It has **no** OAuth hooks, because Positron's auth extension owns sign-in, so
+  OAuth providers resolve through `getCredentials`. `getCredentialsWithPrompt`
+  is the deliberate sign-in path.
 
-| Backend          | Used by                          | Behavior                                                                                                                                                                                                                                                                        |
-| ---------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/store-backend` | Node hosts, standalone consumers | Resolves `store → env → null`, maps persisted → runtime credentials, and supplies the OAuth hooks (device-flow providers persist tokens through the injected `StoreBackendStorage`).                                                                                            |
-| `/positron`      | Positron extension               | Wraps `vscode.authentication`; shapes the raw session token via `/types` `shapeCredentials`. **No** OAuth hooks — Positron's auth extension owns sign-in, so OAuth providers resolve through `getCredentials`. Also exposes `getCredentialsWithPrompt` (deliberate sign-in UX). |
+The store backend needs neither the provider registry nor the catalog. The
+consumer injects `resolveAuthMethod(providerId)` and
+`oauthConfigForProvider(providerId, source)`. Its storage is injected too, as
+`StoreBackendStorage`; see
+[aiCredentialStore.md](aiCredentialStore.md#lock-scope-is-the-backings-contract)
+for what a backing must guarantee.
 
-The `/store-backend` needs neither the provider registry nor the catalog:
-`resolveAuthMethod(providerId)` (which auth method a provider uses) and
-`oauthConfigForProvider(providerId)` are **injected** by the consumer.
+## OAuth refresh
 
-### Root-owned OAuth acquisition and refresh
+A per-provider in-flight promise and an early renewal window prevent duplicate
+refreshes in one process. Stored refresh also runs inside a provider-scoped
+storage transaction: lock, re-read, adopt another process's result if it is
+fresh enough, otherwise refresh and persist the rotated token. The transaction
+notes the record's generation, and new tokens or a refresh error persist only
+while the record still holds it, so an overtaken refresh writes nothing. A
+response without a `refresh_token` keeps the stored one. Client-credentials
+tokens (including environment M2M) stay out of the transaction because they live
+only in process memory.
 
-The provider-agnostic acquisition engine lives in the root (`acquisition.ts`).
-It supports RFC 8628 device code, authorization code with PKCE S256, client
-credentials, and refresh grants. A per-provider mutex and a proactive-refresh
-window prevent duplicate renewal in one process. The store
-backend adds a provider-scoped transaction around stored refresh: check, lock,
-re-read, adopt another process's result when possible, otherwise refresh and
-persist the rotated token. The transaction notes the record's generation, and the
-refreshed tokens or a refresh error persist only while the record still holds it,
-so a refresh that another writer overtook writes nothing. Environment M2M tokens never enter that transaction
-because their derived tokens live only in process memory.
+### Renewal timing
 
-**Renewal timing.** `isExpiring` is the one definition used by the ordinary
-read check (jittered 4-6 min margin), the in-lock re-check (2 min), and the
-client-credentials cache. The effective margin is the smaller of the fixed
-margin and half the life the token had left when this engine first saw it.
-The engine keeps one in-memory record per token key (`stored:<providerId>` or
-`client:<cacheKey>`): the access token and exact `expiresAt` string (the
-identity) plus the first-seen time. Without the half-life bound, a token whose
-whole lifetime is under the margin is "expiring" the moment it is minted, and
-every credential-change event's re-read refreshes again (a burst of refreshes
-at network speed). Keying on first observation, not on tokens this engine
-minted, covers tokens another window wrote, tokens loaded after a restart,
-and the first read after sign-in alike. The access token is part of the
-identity because a server capping rotating tokens at a session end reissues
-new tokens with the same `expiresAt`; `expiresAt` is compared exactly because
-it is computed to the millisecond at commit. Costs: a token first seen near
-expiry renews at half its remaining life rather than at once, and renewals
-tighten near a capped expiry. The record is in memory only, so the stored
-credential shape is unchanged. Zero-margin checks (offline serving, the
-re-read after a failed refresh) use plain expiry.
+`isExpiring` is the one definition used by the ordinary read check (a per-engine
+jittered margin of 4 to 6 minutes), the in-lock re-check (2 minutes) and the
+client-credentials cache. The effective margin is the smaller of that margin and
+**half the life the token had left when this engine first saw it**.
+
+Without the half-life bound, a token whose whole lifetime is under the margin is
+expiring the moment it is minted, and every credential-change event's re-read
+refreshes again, producing a burst of refreshes at network speed. Keying on
+first observation, not on tokens this engine minted, also covers tokens another
+window wrote, tokens loaded after a restart and the first read after sign-in.
+
+The engine keeps one in-memory record per token key, identified by access token
+plus exact `expiresAt` string. The access token is part of the identity because
+a server capping rotating tokens at a session end reissues new tokens with the
+same `expiresAt`; `expiresAt` is compared exactly because it is computed to the
+millisecond at commit. Costs: a token first seen near expiry renews at half its
+remaining life instead of at once, and renewals tighten near a capped expiry.
+The stored shape is unchanged. Offline serving and the re-read after a failed
+refresh use plain expiry, with no margin.
 
 ### Refresh failure policy — terminal vs. transient
 
-Stored refresh follows one rule: **only a definitive server rejection may
-delete the stored tokens.** `postForm` throws an `OAuthHttpError` carrying the
-HTTP status and the bounded RFC 6749 `error` code (parsed even when
-`error_description` is present; the human-readable message format
-`oauth_http_<status>: <detail>` is unchanged). A refresh failure is _terminal_
-only when the status is 400/401 and the code is exactly `invalid_grant` or
-`invalid_client`; classification and the `refresh_failed` tombstone stay inside
-the `withRefreshTransaction` callback so a concurrent refresher cannot
-overwrite the terminal record. Every other failure is _transient_ — network
-errors, the 30s `AbortSignal.timeout` on the refresh exchange (so a hung fetch
-cannot hold the cross-process file lock), 429/5xx, unknown 4xx codes, malformed
-bodies, a rejected token commit, or the transaction itself failing
-(lock/IO) — and leaves the stored record untouched, starting a ~60s in-memory
-per-provider cooldown so status polling cannot hammer the token endpoint
-during an outage. After a failed refresh (including cooldown reads), the
-resolver re-reads the current record against the resolved grant: a still-valid,
-server-matching access token remains usable until its actual expiry; an
-expired, cleared, or server-switched token does not. Terminal rejections remove
-the tokens and cannot take this fallback. An expired cooldown is removed before
-the retry. The cooldown is process-local; the file lock already serializes
-actual refreshes across processes.
+**Only a definitive server rejection may delete stored tokens.** A failure is
+terminal only when the status is 400 or 401 and the RFC 6749 `error` code is
+exactly `invalid_grant` or `invalid_client` (`TERMINAL_REFRESH_CODES`). The code
+is parsed separately from `error_description`, so classification never depends
+on message text. Classification and the `refresh_failed` tombstone both happen
+inside the refresh transaction, so a concurrent refresher can't overwrite the
+terminal record.
 
-**Refresh logging.** Every stored refresh that reaches the token endpoint logs
-the refresh token it sent, and on success the one it received, as
-hashes (`#` + the first 8 hex digits of SHA-256, computed with
-`globalThis.crypto.subtle`), plus the token endpoint's hostname and the process
-id (`globalThis.process?.pid`, so the pure root still imports nothing from
-Node). The hostname distinguishes issuers such as `login.staging.posit.cloud`
-and `login.posit.cloud`. A stored commit logs
-`refreshed <provider>: token-sha256 #sent -> #received, expires <ISO>, server <host>, pid <n>`
-at info; the terminal, transient, superseded, and failed-to-persist lines carry
-the same `sent token-sha256 #...`/`server`/`pid` fields. The `token-sha256`
-label tells a log reader the value is a SHA-256 hash (first 8 hex digits), not
-a token. The same `#sent` in two processes' logs means the token was reused; a
-`#received` later sent once and rejected points at the server. Raw tokens are
-never logged.
+Everything else is transient: network errors, the exchange timeout, 429 and 5xx,
+unknown 4xx codes, malformed bodies, a failed token or tombstone write and a
+failing lock or transaction. The stored record is left untouched, and an
+in-memory per-provider cooldown (about a minute) stops status polling from
+hammering the token endpoint during an outage. The exchange has a timeout so a
+hung fetch can't hold the cross-process file lock. The cooldown is
+process-local; the file lock already serializes real refreshes.
 
-**Persisted failure.** The engine passes the terminal RFC 6749 code to
-`RefreshTransaction.commitError(error, rejectionCode)`. The backend owns what is
-persisted: StoreBackend adds `failure: { at, code, pid, host, version }` to the
-`refresh_failed` record (`host`/`version` from the optional
-`createStoreBackend({ writer })`), so a tombstone written by a process whose
-log is gone is still attributable. Interactive sign-in failures share the
-terminal-record builder but supply no rejection code, so they write no `failure`.
+After a failed refresh, including a cooled-down read, the engine re-reads the
+current record against the resolved grant instead of using the tokens it had,
+because another writer may have cleared it or switched servers meanwhile. A
+still-valid, server-matching access token stays usable until actual expiry. A
+terminal rejection whose tombstone was written has removed the tokens, so it
+can't take this fallback.
 
-Caveats:
+**Refresh logging.** Each stored refresh that reaches the token endpoint logs
+the refresh token it sent, and the one it received if the exchange succeeded,
+only as hashes (`token-sha256 #` plus the first 8 hex digits of SHA-256), with
+the token endpoint's host and the process ID. The `token-sha256` label tells a
+reader the value isn't a token. The hashes exist to trace reuse: the same sent
+hash in two processes' logs means a token was reused, and a received hash later
+sent once and rejected points at the server. The host distinguishes issuers,
+such as staging from production. Raw tokens are never logged. Hashing and the
+PID come from `globalThis`, so the pure root imports nothing from Node.
 
-- **Residual rotation loss.** If a refresh response is lost after the server
-  rotated the token — or the rotated token is received but fails to persist
-  and is discarded — the preserved old token is already dead and a later retry
-  tombstones via `invalid_grant`. This is rare and self-corrects into the
-  correct terminal state; avoiding it needs server-side rotation grace.
-- **Mixed-version sharing.** Older builds sharing the same `data.json` can
-  still write tombstones on transient failures; only new builds stop doing so.
-  Older builds also write no `failure`, so their tombstones stay unattributed.
+**Persisted failure.** The engine passes the terminal code to
+`commitError(error, rejectionCode)`, and the backend decides what to persist.
+The store backend adds `failure` (`at`, `code`, `pid`, and `host`/`version` from
+the optional `createStoreBackend({ writer })`) so a tombstone stays attributable
+when the writer's log is gone. Interactive sign-in failures supply no rejection
+code and write no `failure`.
+
+Accepted risks:
+
+- **Residual rotation loss.** If a response is lost after the server rotated the
+  token, or the rotated token fails to persist and is discarded, the preserved
+  old token is already dead and a later retry tombstones with `invalid_grant`.
+  This is rare and ends in the correct terminal state. Avoiding it needs
+  server-side rotation grace.
+- **Mixed-version sharing.** Older builds sharing the same `data.json` can write
+  tombstones on transient failures, and they write no `failure`, so those
+  tombstones can't be attributed.
 
 ## Databricks source and concurrency model
 
-Databricks keeps the stable `auth:databricks:apikey` storage key and always
-resolves to `{ type: "apikey", apiKey: bearerToken, baseUrl: workspaceHost }`.
-Runtime material therefore does not expose whether the bearer came from a PAT,
-U2M, or M2M grant.
+Databricks keeps the storage key `auth:databricks:apikey` and always resolves to
+an `apikey` credential, so runtime material doesn't reveal whether the bearer
+came from a PAT, U2M or M2M grant. OAuth grants set `baseUrl` to the workspace
+host. A PAT carries a `baseUrl` only if one was stored with it, so hosts supply
+the workspace URL from their catalog otherwise.
 
-After tolerant Zod parsing, the store backend normalizes each record into
-exactly one active source: legacy/PAT `apiKeyAuth`, U2M `oauthAuth`, or stored
-M2M `clientCredentialsAuth`. Explicit stored credentials win over environment
-credentials. With environment-only configuration, `DATABRICKS_TOKEN` wins
-unless `DATABRICKS_AUTH_TYPE=oauth-m2m`; environment M2M requires
-`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID`, and `DATABRICKS_CLIENT_SECRET`.
-When `DATABRICKS_CONFIG_FILE` points at a `posit-workbench` path, the admin-managed
-profile outranks every Databricks credential in the environment (`DATABRICKS_TOKEN`
-and the M2M variables alike) and the environment resolves nothing.
-Status exposes only source, origin, readiness, expiry, and sanitized workspace
-metadata.
+Each stored record normalizes to one active source: PAT (`apiKeyAuth`, including
+legacy records), U2M (`oauthAuth`) or M2M (`clientCredentialsAuth`). Stored
+credentials win over the environment. With only environment configuration,
+`DATABRICKS_TOKEN` wins unless `DATABRICKS_AUTH_TYPE=oauth-m2m`, and M2M needs
+`DATABRICKS_HOST`, `DATABRICKS_CLIENT_ID` and `DATABRICKS_CLIENT_SECRET`. When
+`DATABRICKS_CONFIG_FILE` is a `posit-workbench` path, the admin-managed profile
+outranks every Databricks credential in the environment (PAT and M2M alike), so
+environment resolution yields nothing. Status carries no secrets.
 
-The Databricks entry in `PROVIDER_ENV_MAPPINGS` declares both PAT and M2M
-names. `StoreBackend` reads M2M fields through that mapping, and
-`captureProviderEnvironment` enumerates the same fields, so an authenticated
-host cannot omit `DATABRICKS_CLIENT_SECRET` from its capture/scrub inventory.
-The same single-source guarantee covers the Vertex credentials (the ADC path
-`GOOGLE_APPLICATION_CREDENTIALS` and the inline service account
-`GOOGLE_CLIENT_EMAIL`/`GOOGLE_PRIVATE_KEY`/`GOOGLE_PRIVATE_KEY_ID`), the Azure SDK
-names (`AZURE_*`), and the Databricks `DATABRICKS_CONFIG_FILE` marker: all
-are declared as `sdkCredentialEnvironment` descriptors on their provider
-entries and consumed by the bridge exclusively through
-`readSdkCredentialEnvironment`.
+**Generations.** Every store mutation re-reads under `withLock()`, and every
+record it writes gets a fresh opaque generation. Starting stored OAuth writes a
+token-free `pending` record, and completion commits only if its generation is
+still current. Configure, source switch, clear, cancellation, timeout and
+failure all replace it, so stale callbacks can't resurrect credentials. Clear
+writes a generation-bearing tombstone. A generationless write from an older
+binary invalidates a pending attempt, but a legacy writer overlapping exactly
+ignores the advisory lock and remains last-writer-wins.
 
-Every upgraded store mutation re-reads under the injected storage's `withLock()` and
-writes a fresh opaque generation. Starting stored OAuth writes a token-free
-`pending` record and captures its generation. Completion commits only if that
-generation is still current; configure, source switch, clear, cancellation,
-timeout, and failure replace it, so stale callbacks cannot resurrect
-credentials. Clear writes a generation-bearing tombstone. A generationless
-write from an older binary invalidates an upgraded attempt; an exactly
-overlapping legacy writer does not honor the advisory lock and remains
-last-writer-wins.
+Attempt ownership is split. `ai-credentials` owns process-local attempt state
+and durable generation validity. Hosts own which session initiated each attempt,
+because credential changes are multicast to all sessions. Offer loopback U2M
+only where the host guarantees browser and backend share a machine and supplies
+a receiver. The host passes client ID and scope; this package stays
+client-agnostic. M2M and PAT work everywhere.
 
-Attempt ownership is deliberately split: `ai-credentials` owns provider-scoped
-process-local attempt state and durable generation validity, while host
-applications own which session initiated each attempt (credential changes are
-multicast to all sessions). Loopback U2M is offered only where the host
-guarantees browser/backend colocation and supplies an authorization-code
-receiver. The host passes the client ID and scope; this package stays
-client-agnostic. M2M and PAT remain available everywhere.
+**Endpoint discovery** reads
+`<host>/oidc/.well-known/oauth-authorization-server` with a 2 second timeout.
+Any failure (timeout, HTTP error, missing fields, cross-origin endpoint) falls
+back to `<host>/oidc/v1/authorize` and `/oidc/v1/token`. The result, discovered
+or fallback, is cached per workspace for the process lifetime: every credential
+read builds the grant, so retrying a failed discovery would add up to 2 seconds
+to each read.
 
-Endpoint discovery reads `<host>/oidc/.well-known/oauth-authorization-server`
-with a 2 second timeout. Any failure (timeout, HTTP error, missing fields, or a
-cross-origin endpoint) falls back to `<host>/oidc/v1/authorize` and
-`<host>/oidc/v1/token`. The result, discovered or fallback, is cached per
-workspace for the process lifetime: every credential read builds the grant, so
-retrying a failed discovery would add up to 2 seconds to each read. A refresh
-response without a `refresh_token` keeps the stored one.
-
-The Databricks protocol implementation belongs in this package. Positron PR
-#14898 predates that seam and carries a companion copy; its follow-up should
-consume `ai-credentials` when ai-lib can be distributed into that repository.
-Until then, changes to client ID, redirect URI, scopes, discovery fallback, or
-token validation must be mirrored explicitly rather than allowed to diverge
-silently.
+The Databricks protocol implementation belongs in this package. Positron carries
+a companion copy that should consume `ai-credentials` once ai-lib can be
+distributed into that repository. Until then, mirror changes to client ID,
+redirect URI, scopes, discovery fallback or token validation explicitly, so the
+two don't diverge silently.
 
 ## Device sign-in against a stored server (Posit Connect, Claude apps gateway)
 
-An `oauth-device` source can carry a `serverUrl` for providers without a fixed
-authorization server. A host writes it with a `replace` mutation before sign-in;
-StoreBackend keeps it in `oauthAuth.serverUrl` through every later record of
-the lifecycle (pending, authenticated, refreshed, terminal), reports it as
-status `metadata.serverUrl`, and passes it to `oauthConfigForProvider` on the
-stored source context. The host resolves the grant from that URL, so the token
-and the server it was issued by live in one record and cannot disagree.
-Configuring a different server replaces the record, dropping the old token.
-Acquisition also compares the current record's server URL with the grant it
-resolved before reading tokens (again under the refresh lock), and before
-starting an attempt. If the source changes during grant discovery, the stale
-grant cannot consume or overwrite the replacement server's tokens. A
-server-bound grant (one with a `credentialBaseUrl`) also requires the source to
-still name that server, so a start whose discovery outlived a clear cannot
+Providers without a fixed authorization server use an `oauth-device` source with
+a `serverUrl`. The host writes it with a `replace` mutation before sign-in. The
+store backend keeps it in `oauthAuth.serverUrl` through every later record
+(pending, authenticated, refreshed, terminal), reports it as status
+`metadata.serverUrl`, and passes it to `oauthConfigForProvider` on the source
+context. Token and issuing server therefore live in one record and can't
+disagree, and configuring a different server replaces the record and drops the
+old token.
+
+A **server-bound grant** has a `credentialBaseUrl`. The engine checks it against
+the record's server before reading tokens (again under the refresh lock) and
+before starting an attempt, so a grant resolved before a server switch can't
+consume or overwrite the new server's tokens. It also requires the source to
+still name that server, so a start whose discovery outlived a clear can't
 recreate the record without its issuing server.
 
 Every OAuth form POST (device authorization, token exchange, refresh, client
-credentials) is sent with `redirect: "manual"`: those bodies carry credential
-material, and following a 307/308 would forward them past the endpoint origin
-and HTTPS checks the grant was resolved under. A redirect fails like any other
-non-2xx response. Grant setup itself can do network I/O (Connect discovery and
-registration, Databricks OIDC discovery); when it fails during a credential
-read, the engine keeps the stored record and cools down setup retries instead
-of rejecting the host's status aggregate. A host may explicitly allow a
-server-bound, still-valid API-key token to be served from the stored source
-while setup is unavailable; the store backend re-reads the current record and
-uses its persisted server URL as the credential base URL, while the engine
-checks expiry. The host must recheck its server pin and managed-credential
-policy on each fallback read, including cooldown reads. An absent grant (e.g.
-a host declining sign-in) never activates this fallback; an expired token
-still needs live setup for refresh. An explicit sign-in still surfaces the
-setup error.
+credentials) uses `redirect: "manual"`. The bodies carry credentials, and
+following a 307 or 308 would forward them past the origin and HTTPS checks the
+grant was resolved under. A redirect fails like any non-2xx response.
 
-`oauth-discovery.ts` holds what every server named by URL shares: the URL
-policy (`normalizeOAuthServerUrl`: https or loopback, no userinfo, query, or
-fragment), RFC 8414 discovery with the issuer check and same-origin checks on
-every advertised endpoint, and a resolver memoized per normalized server and
-bounded by a 30s setup deadline, with failures evicted. Callers pass the names
-their error messages use.
+### When grant setup is unavailable
 
-`connect-oauth.ts` holds Posit Connect's grant:
-`createConnectDeviceCodeGrantResolver()` adds RFC 7591 client registration to
-that discovery. Both setup requests reject redirects
-rather than contacting another origin outside the selected server. When a token or device endpoint
-answers `invalid_client` (for example, an administrator deleted the
-registration), the acquisition engine calls the backend's optional
-`rejectGrant` hook; StoreBackend forwards it as `onGrantRejected`, and the
-host's Connect wiring calls the resolver's `forget(serverUrl)` so the next
-sign-in registers again instead of reusing the dead `client_id`. The grant's
-`credentialBaseUrl` is the server URL, so the default shaper produces
-`{ type: "apikey", apiKey, baseUrl }` for that server. `normalizeConnectBaseUrl`
-applies that policy with Connect's names. Connect has no env credential
-mapping.
+Grant setup can do network I/O (Connect discovery and registration, Databricks
+discovery). If it fails during a credential read, the engine keeps the record
+and cools down setup retries instead of rejecting the host's status aggregate.
+The cooldown applies only while the stored source is unchanged.
 
-`anthropic-gateway-oauth.ts` holds the Claude apps gateway grant for the
-`anthropic` provider. The user enters the gateway's OAuth issuer, stored as the
-source's `serverUrl`. `createAnthropicGatewayDeviceCodeGrantResolver()` uses
-discovery only: the gateway takes no `client_id` and offers no registration, so
-the grant has neither `clientId` nor `scope`. Both fields are optional on the
-device-code grant alone: acquisition omits an absent `client_id` from device
-authorization, polling, and refresh, and an absent `scope` from device
-authorization and polling (an explicit `""`, as Connect sends, still goes out;
-refresh sends `scope` only when non-empty, as before). The module is the one
-place relating issuer and API base: `anthropicGatewayApiBaseUrl(issuer)`
-(provisionally `<issuer>/v1`) and its inverse
-`anthropicGatewayIssuerForApiBase(apiBase)`, which returns `undefined` when no
-issuer has that API base. The host's `shapeToken` returns an API-key credential
-with the runtime-only marker `anthropic: { gateway: { apiBaseUrl } }`; the
-bridge's Anthropic provider then sends `Authorization: Bearer` to that base for
-chat and model listing, ignoring `baseUrl` and per-request URLs. The marker is
-never persisted (records are built from `CredentialSourceInput`).
+A host may opt in (`allowOfflineServerToken`) to serving a stored, still-valid,
+server-bound API-key token meanwhile. The backend re-reads the record and uses
+its persisted server URL as the credential base URL; the engine checks expiry.
+The host must recheck its server pin and managed-credential policy on every
+fallback read, including cooldown reads. An absent grant (a host declining
+sign-in) never activates the fallback, an expired token needs live setup to
+refresh, and an explicit sign-in surfaces the setup error.
+
+### Discovery and the two grants
+
+`oauth-discovery.ts` holds what servers named by URL share: the URL policy
+(`normalizeOAuthServerUrl`, https or loopback with no userinfo, query or
+fragment), RFC 8414 discovery with issuer and same-origin checks on every
+endpoint and no redirects, and a resolver memoized per normalized server with a
+setup deadline and failed entries evicted.
+
+**Posit Connect** (`createConnectDeviceCodeGrantResolver`) adds RFC 7591 client
+registration, which also rejects redirects rather than contacting another
+origin. When an endpoint answers `invalid_client` (for example an administrator
+deleted the registration), the engine calls `rejectGrant`, the store backend
+forwards it as `onGrantRejected`, and the host must call the resolver's
+`forget(serverUrl)` so the next sign-in registers again instead of reusing a
+dead `client_id`. The default shaper yields an `apikey` credential whose
+`baseUrl` is the server. Connect has no env credential mapping.
+
+**Claude apps gateway** (`createAnthropicGatewayDeviceCodeGrantResolver`) serves
+the `anthropic` provider. The user enters the OAuth issuer, stored as
+`serverUrl`. The gateway takes no `client_id` and offers no registration, so the
+grant has neither `clientId` nor `scope`. Only the device-code grant may omit
+`clientId`. An absent `client_id` is omitted from device authorization, polling
+and refresh, and an absent `scope` from authorization and polling. An explicit
+empty scope, as Connect sends, still goes out on those two, while refresh sends
+`scope` only when non-empty.
+
+`anthropic-gateway-oauth.ts` is the one place relating issuer and API base:
+`anthropicGatewayApiBaseUrl(issuer)` (`<issuer>/v1`, a provisional suffix) and
+its inverse `anthropicGatewayIssuerForApiBase`, which returns `undefined` when
+no issuer matches. Hosts never derive one from the other themselves. The marker
+contract: the host's `shapeToken` returns an `apikey` credential with the
+runtime-only `anthropic: { gateway: { apiBaseUrl } }`, and the bridge then sends
+`Authorization: Bearer` to that base for chat and model listing, ignoring
+`baseUrl` and per-request URLs. The marker is never persisted.
 
 ## Shared vocabulary in the pure `/types` entry
 
-Three pieces live in `/types` specifically so platform-agnostic consumers can
-import them (only pure entries are browser/test-safe) and so custom providers
-resolve without any host-application import:
+These live in `/types` so platform-agnostic consumers can import them and custom
+providers resolve without any host import.
 
-- **`storageKeyFor(providerId, authMethodId)`** — the canonical
-  `auth:{providerId}:{authMethodId}` storage-key scheme. Consumers derive their
-  storage keys from this helper rather than hand-authoring them.
-  **STABLE PERSISTED IDENTIFIER** — renaming without a migration orphans
-  existing credentials on disk.
-- **OAuth protocol/runtime types (`DeviceAuthInfo`, `TokenData`)** — canonical
-  definitions live here; consumers may re-export them for their own call sites.
-- **Custom-provider auth descriptors (`CUSTOM_CLIENT_KIND_AUTH_MAP`,
-  `SUPPORTED_CUSTOM_CLIENT_KINDS`)** — map a custom provider's `clientKind` to
-  `{ authMethodId, apiKeyOptional }`. The map is keyed by plain strings (not
-  `ai-config`'s `ClientKind` type) to preserve the no-import-edge boundary; a
-  compile-time shape guard in `typechecks/` asserts
-  `SUPPORTED_CUSTOM_CLIENT_KIND_VALUES ⊆ CLIENT_KIND_VALUES`. Custom
-  `anthropic`, `openai`, and `gemini` map to required `apikey` auth;
-  product-bound `positai`, `copilot`, and `databricks` remain excluded.
-- **Custom-provider auth mapping and session tokens (`customProviderAuthMapping`,
-  `serializeSessionToken`)** — `customProviderAuthMapping` returns a custom
-  entry's mapping: the host's aggregate auth provider, with the entry name as the
-  scope. `serializeSessionToken` writes the Google Cloud and AWS session tokens in
-  the shape `shapeCredentials` reads back.
+- **`storageKeyFor(providerId, authMethodId)`** builds
+  `auth:{providerId}:{authMethodId}`. Consumers derive keys with it rather than
+  writing them by hand. It is a **stable persisted identifier**: renaming the
+  scheme without a migration orphans credentials on disk.
+- **`DeviceAuthInfo` and `TokenData`** are defined here; consumers may re-export
+  them.
+- **Custom-provider auth descriptors** (`CUSTOM_CLIENT_KIND_AUTH_MAP`,
+  `SUPPORTED_CUSTOM_CLIENT_KINDS`) map a `clientKind` to an auth method and
+  whether the API key is optional. The map is keyed by plain strings, not
+  `ai-config`'s `ClientKind`, to avoid the import edge; `typechecks/` keeps the
+  two packages in step. Product-bound `positai`, `copilot` and `databricks` are
+  excluded because the generic custom flow can't represent their auth.
+- **`customProviderAuthMapping`** maps a custom entry to the host's aggregate
+  auth provider with the entry name as scope. **`serializeSessionToken`** writes
+  Google Cloud and AWS session tokens in the shape `shapeCredentials` reads.
 
 ## On-disk format — `StoredProviderCredentials`
 
-The persisted credential shape (`~/.posit/ai/auth/data.json`) lives in
-`/store-backend`, guarded by a **tolerant Zod schema**
-(`storedProviderCredentialsSchema`) rather than a compile-time shape guard. It
-is intentionally independent from the runtime `ProviderCredentials` union — the
-two evolve independently, and the backend converts between them.
+Records in `~/.posit/ai/auth/data.json` are defined in `/store-backend` and
+guarded by a **tolerant Zod schema** (`storedProviderCredentialsSchema`), not a
+compile-time shape guard. The shape is deliberately independent of the runtime
+`ProviderCredentials` union, and the backend converts between them.
 
-**v1 compatibility:** no stored version field. The schema parses **tolerantly**
-(all fields optional), so existing records parse unchanged and `data.json`
-needs no envelope or migration. Optional credential groups may be added
-without rewriting legacy records.
-Structurally invalid records (e.g. an `apiKeyAuth` missing its required
-`apiKey`) are dropped rather than flowing out as credentials.
+- There is no stored version field. Top-level fields are optional, so existing
+  records parse unchanged with no envelope or migration, and optional groups can
+  be added without rewriting old records. A structurally invalid record (an
+  `apiKeyAuth` without `apiKey`, say) is ignored with a warning.
+- No version marker is stored inline because a reserved top-level key would leak
+  into every `keys()` enumeration. The backend looks records up by derived key
+  and never scans, so a backend-owned metadata record could be added under a
+  separate key later.
+- The schema is a plain `z.object`, which **strips unknown keys**: an older
+  build that rewrites a newer record drops fields it doesn't know.
+- `failure` is written only by a rejected refresh (see
+  [Refresh failure policy](#refresh-failure-policy--terminal-vs-transient)).
+  Sign-in and refresh commits build fresh records, so it never outlives the
+  terminal record. Its strings come from whichever process wrote the record, so
+  readers must treat them as untrusted and never echo them unvalidated.
+- Because the format lives here, a consumer that vendors ai-lib as a submodule
+  needs an ai-lib commit and a gitlink bump to change it. That is the price of
+  host independence.
 
-The schema is a plain `z.object`, which strips unknown keys: an older build
-parses a newer record and drops fields it doesn't know if it rewrites it.
-`failure` (`{ at, code?, pid?, host?, version? }`) is such an addition. Only a
-rejected refresh writes it (see [Refresh failure
-policy](#refresh-failure-policy--terminal-vs-transient)); `error:
-"refresh_failed"` is unchanged, and sign-in and refresh commits build fresh
-records, so `failure` appears only on a terminal record. Its strings come from
-whichever process wrote the record; readers must not echo them unvalidated.
+### AWS records and mutations
 
-Custom AWS providers persist manual secrets in `awsKeys`
-(`accessKeyId`, `secretAccessKey`, optional `sessionToken`) without duplicating
-catalog-owned region/profile. `createStoreBackend` receives the host callback
-`awsConnectionForProvider(providerId)` and combines those two sources only when
-a region is available, preserving the backend's complete-runtime-credentials
-contract. Existing complete `awsAuth` records remain unchanged and win if a
-hand-edited record contains both groups until the next keys-only mutation. AWS
-mutations keep the groups mutually exclusive: `update-aws-keys` preservation
-converts complete legacy manual keys to `awsKeys`, and clearing writes an
-unauthenticated tombstone. The tombstone lets host catalog credential-chain
-synthesis resume without leaving a missing key that a host's legacy-store
-migration could repopulate. The built-in Bedrock `update-aws` path remains the
-complete-record path.
+Custom AWS providers persist manual secrets in `awsKeys`, without duplicating
+the catalog-owned region and profile. The store backend combines them with the
+host's `awsConnectionForProvider(providerId)`, only when a region is available,
+so the backend only ever returns complete runtime credentials. Complete
+`awsAuth` records are left as they are and win over `awsKeys` if a hand-edited
+record holds both, until the next keys-only mutation.
 
-- The generic `SingleFileStore` is **untouched** — a reserved top-level key
-  would leak into every `keys()` enumeration, so no version marker is stored
-  inline.
-- `/store-backend` enumerates credentials by the `auth:` key prefix, so a
-  future backend-owned meta record (under a distinct key) would be naturally
-  ignored by credential iteration.
-- Because the disk format lives in this package, disk-format changes in a
-  submodule consumer require an `ai-lib` commit + gitlink bump. This is the
-  trade for host-application independence.
+Both AWS mutations take `preserve`, `replace` or `clear` for the keys and run as
+one locked backend write. Configuration UIs can thus edit settings without
+receiving or erasing stored secrets, and a settings edit can't race another
+writer. Mutations keep `awsAuth` and `awsKeys` mutually exclusive.
+
+- `update-aws` is the complete-record path (built-in Bedrock), updating region
+  and profile. `preserve` fails unless `awsAuth` holds both access key and
+  secret key; callers must choose `clear` explicitly to use the AWS credential
+  chain. It never degrades to chain auth silently.
+- `update-aws-keys` persists only the keypair and session token. `preserve`
+  converts complete legacy `awsAuth` keys to `awsKeys`, keeps existing
+  `awsKeys`, and otherwise throws. `clear` writes an unauthenticated tombstone:
+  catalog credential-chain synthesis resumes, and there is no missing key for a
+  host's legacy-store migration to repopulate.
 
 ## Env resolver + provider env mappings
 
-`resolveCredentialsFromEnv` / `hasEnvCredentials` and `PROVIDER_ENV_MAPPINGS`
-(+ `ProviderEnvMapping`) live in `/store-backend` so the `store → env → null`
-fallback needs nothing from any host application. For AWS, `hasEnvCredentials`
-requires secret key material: `AWS_REGION` alone remains non-secret connection
-config and is not credential evidence for auth readiness.
+`resolveCredentialsFromEnv`, `hasEnvCredentials` and `PROVIDER_ENV_MAPPINGS`
+live in `/store-backend`, so the environment fallback needs nothing from a host.
+For AWS, readiness requires secret key material. `AWS_REGION` alone is
+non-secret connection config and is not credential evidence.
 
-Every mapped field is an `EnvironmentFieldDescriptor` (`{ name, scrub }`), so
-one declaration drives env resolution, host capture/scrubbing, and SDK
-credential construction. `scrub: true` means captured AND deleted from the
-ambient environment; `scrub: false` means captured only (the non-secret Azure
-tenant/client IDs, which user code may legitimately read). Fields read outside
-the API-key and OAuth mappings (by a provider SDK directly, or by a
-credential-source check such as the Workbench Databricks marker) are declared
-under `sdkCredentialEnvironment`, keyed by the
-semantic fields of `SdkCredentialEnvironment` — a misspelled key is a compile
-error, and a behavioral test proves every declared key is represented in the
-reader's result.
+Every mapped field is an `EnvironmentFieldDescriptor` (`{ name, scrub }`), and
+one declaration drives env resolution, host capture and scrubbing, and SDK
+credential construction. `scrub: true` means captured and deleted from the
+ambient environment; `scrub: false` means captured only, for non-secret support
+values that user code may read, such as Azure tenant and client IDs. Values read
+by a provider SDK or a source check (Azure, Vertex, the Workbench Databricks
+marker) are declared under `sdkCredentialEnvironment`, keyed by
+`SdkCredentialEnvironment` fields so a misspelled key fails to compile.
 
-The registry data lives in `providerEnvRegistry.ts`, which has an `-external`
-variant (empty registry — positai has no secret env vars) redirected by the
-consuming app's build config. Only the data module is aliased: descriptor
-types, capture, and the typed reader are shared by both builds, so the
-external variant cannot drift from the implementation. A contract test
-aliases the empty registry into the public `/store-backend` surface and
-exercises capture, the reader, env resolution, and Databricks environment
-resolution against it.
+- `captureProviderEnvironment(providerIds, env)` is the boot-time seam for hosts
+  that scrub their environment. Lookups are lazy, so it derives names statically
+  and returns them, the `scrubbedNames` subset (the only names the host should
+  delete) and a frozen minimal snapshot. The host owns extra names, deletion
+  policy and capture-before-scrub ordering, and passes the snapshot to
+  `createStoreBackend({ env })`.
+- `readSdkCredentialEnvironment(env)` builds the typed struct the bridge's Azure
+  and Vertex constructors consume, so each wire name has one owner.
 
-`captureProviderEnvironment(providerIds, env)` is the boot-time capture seam
-for authenticated hosts that scrub their ambient environment. It statically
-derives the selected providers' declared credential names from the same mapping
-the lazy resolver uses and returns those names, the `scrub: true` subset
-(`scrubbedNames` — the only names the host deletes), plus a frozen, minimal
-environment snapshot. The host owns any additional curated names, deletion
-policy, and the capture-before-scrub ordering; the backend receives the captured
-snapshot through `createStoreBackend({ env })`.
+The registry data is in `providerEnvRegistry.ts`, which has an `-external`
+variant (an empty registry) that the consuming app's build config swaps in. Only
+the data module is aliased, so the external build can't drift from the shared
+implementation.
 
-`readSdkCredentialEnvironment(env)` assembles the typed
-`SdkCredentialEnvironment` struct from the `sdkCredentialEnvironment`
-descriptors with explicit field assignments — no env-name literals exist
-outside the declaration. The bridge's Azure/Vertex credential constructors
-consume only this struct, so the wire names have exactly one owner.
+## Related documents
 
-## Related Documentation
-
-- **aiCredentialStore.md** — the `SingleFileStore` primitive, entrypoint
-  purity invariants, atomic writes, locking, watching
-- **architecture.md** (ai-provider-bridge) — how the bridge consumes
-  `ProviderCredentials` and the `CredentialProvider` interface
-- Consumer-side integration (auth services, session ownership, Snowflake
-  `connections.toml` auth) is documented in the Posit Assistant monorepo's
-  `memory-bank/aiCredentials.md`
+- [aiCredentialStore.md](aiCredentialStore.md) covers the file store.
+- [architecture.md](architecture.md) covers how the bridge consumes credentials.
+- In the Posit Assistant repository, `memory-bank/aiCredentials.md` covers
+  consumer-side integration.
