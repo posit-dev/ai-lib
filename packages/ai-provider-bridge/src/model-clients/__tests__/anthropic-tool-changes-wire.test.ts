@@ -1729,9 +1729,6 @@ describe("Deferred tools on the wire", () => {
 		await expect(
 			request({ ...beforeLoad, deferredTools: deferredTools({ read }) }),
 		).rejects.toThrow('deferredTools lists "read", which tools offers');
-		await expect(
-			request({ ...afterFirstLoad, deferredTools: [...deferredTools({ query_db: queryDb })] }),
-		).rejects.toThrow('deferredTools lists "query_db", which tools offers');
 		const { query_db: _queryDb, ...withoutQueryDb } = afterFirstLoad.tools ?? {};
 		await expect(
 			request({

@@ -487,11 +487,7 @@ function defineDeferred(
 	validate: AiToolWithJsonSchema["inputSchema"]["validate"],
 ): void {
 	Object.defineProperty(tools, definition.name, {
-		value: {
-			description: definition.description,
-			inputSchema: jsonSchema(definition.inputSchema, { validate }),
-			providerOptions: { anthropic: { deferLoading: true } },
-		},
+		value: wireDeclaration(definition, validate, true),
 		enumerable: true,
 		writable: true,
 		configurable: true,
@@ -540,10 +536,19 @@ function wireTool(
 	declaration: ToolLedgerDeclaration,
 	live: AiToolWithJsonSchema | undefined,
 ): AiToolWithJsonSchema {
+	return wireDeclaration(declaration, live?.inputSchema.validate, !declaration.baseline);
+}
+
+/** A Claude function declaration, with `deferLoading` when `deferred`. */
+function wireDeclaration(
+	declaration: Pick<ToolLoadDefinition, "description" | "inputSchema">,
+	validate: AiToolWithJsonSchema["inputSchema"]["validate"],
+	deferred: boolean,
+): AiToolWithJsonSchema {
 	return {
 		description: declaration.description,
-		inputSchema: jsonSchema(declaration.inputSchema, { validate: live?.inputSchema.validate }),
-		...(!declaration.baseline && { providerOptions: { anthropic: { deferLoading: true } } }),
+		inputSchema: jsonSchema(declaration.inputSchema, { validate }),
+		...(deferred && { providerOptions: { anthropic: { deferLoading: true } } }),
 	};
 }
 
