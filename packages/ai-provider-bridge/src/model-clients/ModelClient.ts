@@ -89,6 +89,23 @@ export interface ToolLedger {
 	changes: readonly ToolLedgerChange[];
 }
 
+/** A tool definition a {@link ToolLoad} loaded, in the wording to declare it with. */
+export interface ToolLoadDefinition {
+	name: string;
+	description: string;
+	inputSchema: JSONSchema7;
+}
+
+/**
+ * The tools one loading tool result loaded. `toolCallId` must name exactly one
+ * tool result in `ModelClientChatParams.messages`, in a `tool` message, whose
+ * output is not an error or a denial.
+ */
+export interface ToolLoad {
+	toolCallId: string;
+	tools: readonly ToolLoadDefinition[];
+}
+
 /**
  * Parameters for a chat request. Shared across all ModelClient implementations
  * so the contract is defined in one place.
@@ -106,12 +123,25 @@ export interface ModelClientChatParams {
 	tools?: Record<string, AiToolWithJsonSchema>;
 	/**
 	 * Declarations and changes behind `tools`, for routes that render tool-set
-	 * changes in place (Claude routes). Its active set must equal `tools`, and
+	 * changes in place (Claude routes). Its active set must equal `tools` less
+	 * the names `toolLoads` loads, and
 	 * each `tools` entry may carry only a description and an input schema
 	 * (Claude routes reject anything else, such as `execute`). Other routes
 	 * ignore it.
 	 */
 	toolLedger?: ToolLedger;
+	/**
+	 * Tools loaded mid-conversation, per loading tool result, in load order.
+	 * `tools` stays the full callable set, loaded tools included, so a client
+	 * that ignores this sends them eagerly and is still correct. Claude routes
+	 * declare each loaded tool deferred, in its loaded wording (validated by the
+	 * `tools` entry of the same name, if any), after every other declaration,
+	 * and reference it from the loading tool result, so a load doesn't change
+	 * the cached prefix. A name may be loaded once, never by a tool the ledger
+	 * declares; the ledger's active set excludes loaded names. Absent or empty
+	 * means no loads.
+	 */
+	toolLoads?: readonly ToolLoad[];
 	/** Cancellation token. */
 	cancellationToken: CancellationToken;
 	/** Thinking/reasoning effort level. */

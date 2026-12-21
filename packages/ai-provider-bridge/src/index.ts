@@ -51,6 +51,8 @@ export type {
 	ToolLedgerChange,
 	ToolLedgerDeclaration,
 	ToolLedgerDefinition,
+	ToolLoad,
+	ToolLoadDefinition,
 } from "./model-clients/ModelClient";
 
 // Claude rendering of tool-set changes: where a change may go, and the

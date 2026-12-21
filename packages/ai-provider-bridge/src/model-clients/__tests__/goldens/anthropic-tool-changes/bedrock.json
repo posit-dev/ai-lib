@@ -284,6 +284,390 @@
         ],
         "anthropic_version": "bedrock-2023-05-31"
       }
+    },
+    "loads": {
+      "anthropicBeta": "structured-outputs-2025-11-13",
+      "body": {
+        "max_tokens": 1024,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are helpful."
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Query the database"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Loading."
+              },
+              {
+                "type": "tool_use",
+                "id": "toolu_02",
+                "name": "load_tools",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_02",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Loaded: query_db."
+                  },
+                  {
+                    "type": "tool_reference",
+                    "tool_name": "query_db"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_03",
+                "name": "query_db",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_03",
+                "content": "3 rows"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_04",
+                "name": "load_tools",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_04",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Loaded: export_csv."
+                  },
+                  {
+                    "type": "tool_reference",
+                    "tool_name": "export_csv"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Read a file",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            }
+          },
+          {
+            "name": "load_tools",
+            "description": "Load deferred tools",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            }
+          },
+          {
+            "name": "query_db",
+            "description": "Query the database",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            },
+            "defer_loading": true
+          },
+          {
+            "name": "export_csv",
+            "description": "Export a CSV",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            },
+            "defer_loading": true
+          }
+        ],
+        "tool_choice": {
+          "type": "auto"
+        },
+        "anthropic_beta": [
+          "structured-outputs-2025-11-13",
+          "fine-grained-tool-streaming-2025-05-14"
+        ],
+        "anthropic_version": "bedrock-2023-05-31"
+      }
+    },
+    "ledgerLoads": {
+      "anthropicBeta": "mid-conversation-system-2026-04-07,mid-conversation-tool-changes-2026-07-01,structured-outputs-2025-11-13",
+      "body": {
+        "max_tokens": 1024,
+        "system": [
+          {
+            "type": "text",
+            "text": "You are helpful."
+          }
+        ],
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Query the database"
+              }
+            ]
+          },
+          {
+            "role": "system",
+            "content": [
+              {
+                "type": "tool_addition",
+                "tool": {
+                  "type": "tool_reference",
+                  "name": "write"
+                }
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Loading."
+              },
+              {
+                "type": "tool_use",
+                "id": "toolu_02",
+                "name": "load_tools",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_02",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Loaded: query_db."
+                  },
+                  {
+                    "type": "tool_reference",
+                    "tool_name": "query_db"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_03",
+                "name": "query_db",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_03",
+                "content": "3 rows"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "toolu_04",
+                "name": "load_tools",
+                "input": {
+                  "target": "."
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "toolu_04",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "Loaded: export_csv."
+                  },
+                  {
+                    "type": "tool_reference",
+                    "tool_name": "export_csv"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "read",
+            "description": "Read a file",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            }
+          },
+          {
+            "name": "load_tools",
+            "description": "Load deferred tools",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            }
+          },
+          {
+            "name": "write",
+            "description": "Write a file",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            },
+            "defer_loading": true
+          },
+          {
+            "name": "query_db",
+            "description": "Query the database",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            },
+            "defer_loading": true
+          },
+          {
+            "name": "export_csv",
+            "description": "Export a CSV",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                }
+              },
+              "required": ["target"]
+            },
+            "defer_loading": true
+          }
+        ],
+        "tool_choice": {
+          "type": "auto"
+        },
+        "anthropic_beta": [
+          "mid-conversation-system-2026-04-07",
+          "mid-conversation-tool-changes-2026-07-01",
+          "structured-outputs-2025-11-13",
+          "fine-grained-tool-streaming-2025-05-14"
+        ],
+        "anthropic_version": "bedrock-2023-05-31"
+      }
     }
   }
 }

@@ -13,7 +13,8 @@
  * changed golden came with a revision bump (a golden deleted and regenerated,
  * or edited by hand, passes), so reviewers check that. Regenerate them with
  * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`;
- * a transport's golden is only rewritten when its revision changed.
+ * a transport's golden is only rewritten when its revision changed, and a
+ * golden of the current revision only gains cases it lacks.
  */
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -51,6 +52,7 @@ import type {
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerDeclaration,
+	ToolLoad,
 } from "../ModelClient";
 import { PositAiClient } from "../PositAiClient";
 import { type ClaudeTransport, renderingRevision } from "../rendering-revision";
@@ -1495,22 +1497,222 @@ describe("canPlaceToolChanges", () => {
 });
 
 // ---------------------------------------------------------------------------
+// Deferred tools (`toolLoads`)
+// ---------------------------------------------------------------------------
+
+const loadTools = functionTool("Load deferred tools");
+const exportCsv = functionTool("Export a CSV");
+
+function toolLoad(toolCallId: string, tools: Record<string, AiToolWithJsonSchema>): ToolLoad {
+	return {
+		toolCallId,
+		tools: Object.entries(tools).map(([name, tool]) => ({
+			name,
+			description: typeof tool.description === "string" ? tool.description : "",
+			inputSchema: targetSchema,
+		})),
+	};
+}
+
+function toolExchange(
+	toolCallId: string,
+	toolName: string,
+	result: string,
+	text?: string,
+): ModelMessage[] {
+	return [
+		{
+			role: "assistant",
+			content: [
+				...(text !== undefined ? [{ type: "text" as const, text }] : []),
+				{ type: "tool-call", toolCallId, toolName, input: { target: "." } },
+			],
+		},
+		{
+			role: "tool",
+			content: [
+				{ type: "tool-result", toolCallId, toolName, output: { type: "text", value: result } },
+			],
+		},
+	];
+}
+
+/** Loads `query_db` (toolu_02), calls it, then loads `export_csv` (toolu_04). */
+const loadConversation: ModelMessage[] = [
+	{ role: "user", content: "Query the database" },
+	...toolExchange("toolu_02", "load_tools", "Loaded: query_db.", "Loading."),
+	...toolExchange("toolu_03", "query_db", "3 rows"),
+	...toolExchange("toolu_04", "load_tools", "Loaded: export_csv."),
+	{ role: "assistant", content: "Exported." },
+	{ role: "user", content: "Thanks" },
+];
+const loadQueryDb = toolLoad("toolu_02", { query_db: queryDb });
+const loadExportCsv = toolLoad("toolu_04", { export_csv: exportCsv });
+
+const beforeLoad: RequestParams = {
+	messages: loadConversation.slice(0, 1),
+	tools: { read, load_tools: loadTools },
+};
+const afterFirstLoad: RequestParams = {
+	messages: loadConversation.slice(0, 3),
+	tools: { read, load_tools: loadTools, query_db: queryDb },
+	toolLoads: [loadQueryDb],
+};
+const afterSecondLoad: RequestParams = {
+	messages: loadConversation.slice(0, 7),
+	tools: { read, load_tools: loadTools, query_db: queryDb, export_csv: exportCsv },
+	toolLoads: [loadQueryDb, loadExportCsv],
+};
+/** {@link afterSecondLoad} with a ledger that adds `write` before the first reply. */
+const ledgerAfterSecondLoad: RequestParams = {
+	...afterSecondLoad,
+	tools: { ...afterSecondLoad.tools, write },
+	toolLedger: {
+		declared: [
+			declare("read", read, true),
+			declare("load_tools", loadTools, true),
+			declare("write", write, false),
+		],
+		webSearchBaseline: false,
+		changes: [{ messageIndex: 1, add: ["write"], remove: [], define: [] }],
+	},
+};
+
+describe("Deferred tools on the wire", () => {
+	it.each(routes)(
+		"declares each load deferred after the eager tools and references it from its result on $transport",
+		async (route) => {
+			const [before, first, second] = await send(
+				route,
+				beforeLoad,
+				afterFirstLoad,
+				afterSecondLoad,
+			);
+
+			// A load only appends a deferred declaration in its loaded wording.
+			const beforeTools = arrayField(before.body, "tools");
+			expect(arrayField(first.body, "tools").slice(0, beforeTools.length)).toEqual(beforeTools);
+			expect(arrayField(first.body, "tools").slice(beforeTools.length)).toEqual([
+				expect.objectContaining({
+					name: "query_db",
+					description: "Query the database",
+					defer_loading: true,
+				}),
+			]);
+			expect(withoutFields(first.body, "messages", "tools")).toEqual(
+				withoutFields(before.body, "messages", "tools"),
+			);
+			expectEarlierMessagesKept(first, before);
+			expect(arrayField(first.body, "messages")[2]).toEqual({
+				role: "user",
+				content: [
+					{
+						type: "tool_result",
+						tool_use_id: "toolu_02",
+						content: [
+							{ type: "text", text: "Loaded: query_db." },
+							{ type: "tool_reference", tool_name: "query_db" },
+						],
+					},
+				],
+			});
+
+			// A later load comes after earlier ones; earlier messages are unchanged.
+			const firstTools = arrayField(first.body, "tools");
+			expect(arrayField(second.body, "tools").slice(0, firstTools.length)).toEqual(firstTools);
+			expect(toolNames(second.body).slice(firstTools.length)).toEqual(["export_csv"]);
+			expectEarlierMessagesKept(second, first);
+			for (const request of [first, second]) {
+				expect(toolChangeBetas(request)).toEqual([]);
+			}
+		},
+	);
+
+	it("declares loaded tools after the ledger's, outside its active set", async () => {
+		const [request] = await send(anthropicRoute, ledgerAfterSecondLoad);
+		expect(toolNames(request.body)).toEqual([
+			"read",
+			"load_tools",
+			"write",
+			"query_db",
+			"export_csv",
+		]);
+		expect(arrayField(request.body, "tools").slice(2)).toEqual([
+			expect.objectContaining({ defer_loading: true }),
+			expect.objectContaining({ defer_loading: true }),
+			expect.objectContaining({ defer_loading: true }),
+		]);
+		expect(toolChangeBetas(request)).toEqual(TOOL_CHANGE_BETAS);
+	});
+
+	it("declares loaded tools after hosted web search", async () => {
+		const [request] = await send(anthropicRoute, { ...afterFirstLoad, webSearchEnabled: true });
+		expect(toolNames(request.body)).toEqual(["read", "load_tools", "web_search", "query_db"]);
+	});
+
+	it("rejects loads it can't render before sending", async () => {
+		const request = (params: RequestParams) =>
+			anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
+		// One declaration owner per name.
+		await expect(
+			request({
+				...afterFirstLoad,
+				toolLedger: {
+					declared: [
+						declare("read", read, true),
+						declare("load_tools", loadTools, true),
+						declare("query_db", queryDb, true),
+					],
+					webSearchBaseline: false,
+					changes: [],
+				},
+			}),
+		).rejects.toThrow('toolLoads loads "query_db", which the toolLedger declares');
+		// The loading result must be exactly one tool result.
+		await expect(
+			request({ ...afterFirstLoad, toolLoads: [toolLoad("toolu_99", { query_db: queryDb })] }),
+		).rejects.toThrow('tool result "toolu_99", which matches 0 tool results');
+		await expect(
+			request({
+				...afterFirstLoad,
+				messages: [...afterFirstLoad.messages, ...toolExchange("toolu_02", "read", "data.csv")],
+			}),
+		).rejects.toThrow('tool result "toolu_02", which matches 2 tool results');
+		await expect(
+			request({
+				...afterSecondLoad,
+				toolLoads: [loadQueryDb, toolLoad("toolu_04", { query_db: queryDb })],
+			}),
+		).rejects.toThrow('toolLoads loads "query_db" more than once');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+});
+
+// ---------------------------------------------------------------------------
 // Golden bodies per Claude transport
 // ---------------------------------------------------------------------------
 
 const GOLDEN_DIR = join(__dirname, "goldens", "anthropic-tool-changes");
 
-const GOLDEN_CASES = ["noLedger", "ledger"] as const;
+const GOLDEN_CASES = ["noLedger", "ledger", "loads", "ledgerLoads"] as const;
 type GoldenCase = (typeof GOLDEN_CASES)[number];
+
+interface GoldenRequest {
+	anthropicBeta: string | null;
+	body: unknown;
+}
 
 interface Golden {
 	renderingRevision: string;
-	requests: Record<GoldenCase, { anthropicBeta: string | null; body: unknown }>;
+	/** A case added since the golden was written is missing until regenerated. */
+	requests: Partial<Record<GoldenCase, GoldenRequest>>;
 }
 
 const goldenCases: Record<GoldenCase, RequestParams> = {
 	noLedger: { messages: secondTurn.messages, tools: secondTurn.tools },
 	ledger: secondTurn,
+	loads: afterSecondLoad,
+	ledgerLoads: ledgerAfterSecondLoad,
 };
 
 function goldenPath(transport: ClaudeTransport): string {
@@ -1532,10 +1734,14 @@ function goldenMismatch(
 	revision: string,
 	captured: Record<GoldenCase, WireRequest>,
 ): string | undefined {
+	const missing = GOLDEN_CASES.filter((goldenCase) => golden.requests[goldenCase] === undefined);
+	if (missing.length > 0) {
+		return `The ${transport} golden lacks ${missing.join(", ")}; regenerate it to add them.`;
+	}
 	const changed = GOLDEN_CASES.filter(
 		(goldenCase) =>
-			JSON.stringify(golden.requests[goldenCase].body) !== captured[goldenCase].raw ||
-			golden.requests[goldenCase].anthropicBeta !== captured[goldenCase].anthropicBeta,
+			JSON.stringify(golden.requests[goldenCase]?.body) !== captured[goldenCase].raw ||
+			golden.requests[goldenCase]?.anthropicBeta !== captured[goldenCase].anthropicBeta,
 	);
 	if (changed.length > 0 && golden.renderingRevision === revision) {
 		return (
@@ -1552,29 +1758,47 @@ function goldenMismatch(
 
 describe.each(routes)("$transport golden bodies", (route) => {
 	it("match the golden stored with its rendering revision", async () => {
-		const [noLedger, ledger] = await send(route, goldenCases.noLedger, goldenCases.ledger);
-		const captured = { noLedger, ledger };
+		const [noLedger, ledger, loads, ledgerLoads] = await send(
+			route,
+			goldenCases.noLedger,
+			goldenCases.ledger,
+			goldenCases.loads,
+			goldenCases.ledgerLoads,
+		);
+		const captured: Record<GoldenCase, WireRequest> = { noLedger, ledger, loads, ledgerLoads };
 		const revision = renderingRevision(route.transport, route.model);
 		// Only a revision bump rewrites a golden; a golden of the current revision
-		// fails on drift. (Deleting it first would bypass this, see the header.)
+		// fails on drift, and only gains cases it lacks. (Deleting it first would
+		// bypass this, see the header.)
 		const stored = existsSync(goldenPath(route.transport))
 			? readGolden(route.transport)
 			: undefined;
-		if (process.env.UPDATE_RENDERING_GOLDENS === "1" && stored?.renderingRevision !== revision) {
+		const keep = stored?.renderingRevision === revision ? stored.requests : {};
+		if (
+			process.env.UPDATE_RENDERING_GOLDENS === "1" &&
+			GOLDEN_CASES.some((goldenCase) => keep[goldenCase] === undefined)
+		) {
 			const golden: Golden = {
 				renderingRevision: revision,
-				requests: {
-					noLedger: { anthropicBeta: noLedger.anthropicBeta, body: noLedger.body },
-					ledger: { anthropicBeta: ledger.anthropicBeta, body: ledger.body },
-				},
+				requests: Object.fromEntries(
+					GOLDEN_CASES.map((goldenCase) => [
+						goldenCase,
+						keep[goldenCase] ?? {
+							anthropicBeta: captured[goldenCase].anthropicBeta,
+							body: captured[goldenCase].body,
+						},
+					]),
+				),
 			};
 			writeFileSync(goldenPath(route.transport), `${JSON.stringify(golden, null, 2)}\n`);
 		}
 		expect(goldenMismatch(route.transport, readGolden(route.transport), revision, captured)).toBe(
 			undefined,
 		);
-		expect(toolChangeBetas(noLedger)).toEqual([]);
-		expect(toolChangeBetas(ledger)).toEqual(TOOL_CHANGE_BETAS);
+		expect(toolChangeBetas(captured.noLedger)).toEqual([]);
+		expect(toolChangeBetas(captured.ledger)).toEqual(TOOL_CHANGE_BETAS);
+		expect(toolChangeBetas(captured.loads)).toEqual([]);
+		expect(toolChangeBetas(captured.ledgerLoads)).toEqual(TOOL_CHANGE_BETAS);
 	});
 });
 
