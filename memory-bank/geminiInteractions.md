@@ -1,6 +1,10 @@
 ---
 title: Gemini Interactions API
-description: Gemini client design. Read for Interactions stateful chaining, expired interaction retry, unsigned reasoning filtering, thinkingLevel profiles, hosted Gemma, model discovery, Google Search grounding, raw usage metadata, or the stateless generateContent client used by gateways.
+description: >-
+  Gemini client design. Read for Interactions stateful chaining, expired
+  interaction retry, unsigned reasoning filtering, thinkingLevel profiles,
+  hosted Gemma, model discovery, Google Search grounding, raw usage
+  metadata, or the stateless generateContent client used by gateways.
 package: ai-provider-bridge
 ---
 
@@ -96,10 +100,10 @@ levels aren't monotone across versions: gemini-3.7-flash rejects `minimal` while
 only `minimal`/`high`. An unprofiled model advertises no thinking levels and is
 sent no `thinkingLevel` or `thinkingSummaries`.
 
-**Future versions inherit.** After an exact miss,
-`getGeminiInteractionsProfile` uses `ai-config`'s `findGeminiVariantDonor`: a
-Gemini chat ID whose version is at or above the newest profiled ID of its
-variant (`pro`, `flash`, `flash-lite`, a Gemini 4 name) takes that profile.
+**Future versions inherit.** After an exact miss, `getGeminiInteractionsProfile`
+uses `ai-config`'s `findGeminiVariantDonor`: a Gemini chat ID whose version is
+at or above the newest profiled ID of its variant (`pro`, `flash`, `flash-lite`,
+a Gemini 4 name) takes that profile.
 
 - An older or intermediate ID gets nothing. "Nearest older" is wrong: it would
   hand `gemini-3-pro-preview` 2.5 Pro's `medium`.
@@ -161,9 +165,8 @@ _outside_ `withExpiredIdRetry()` so the retry attempt is covered.
 
 Gemini token counts are then under one key for both API surfaces, but in
 different casing: camelCase (`promptTokenCount`, …) from generateContent and
-snake_case (`total_input_tokens`, …) from Interactions. Consumers must read
-both (Posit Assistant's `extractDetailedUsage` does, and falls back to
-`usage.raw`).
+snake_case (`total_input_tokens`, …) from Interactions. Consumers must read both
+(Posit Assistant's `extractDetailedUsage` does, and falls back to `usage.raw`).
 
 ## Expired-interaction retry
 

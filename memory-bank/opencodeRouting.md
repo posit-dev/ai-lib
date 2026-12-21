@@ -1,6 +1,11 @@
 ---
 title: OpenCode Protocol Routing
-description: OpenCode Go and Zen model to wire-protocol routing. Covers mapping ownership in ai-config, product-aware inference, bridge dispatch, per-route auth headers, Gemini profile gating, and the procedure for adding future OpenCode models. Consult when a model uses the wrong protocol or OpenCode adds models.
+description: >-
+  OpenCode Go and Zen model to wire-protocol routing. Covers mapping
+  ownership in ai-config, product-aware inference, bridge dispatch,
+  per-route auth headers, Gemini profile gating, and the procedure for
+  adding future OpenCode models. Consult when a model uses the wrong
+  protocol or OpenCode adds models.
 package: ai-config
 ---
 
@@ -52,8 +57,8 @@ Precedence follows the shared resolution ladder:
 - **Endpoint:** explicit model `baseUrl`, then provider
   `endpoints[resolvedProtocol]`, then discovered model URL, then provider
   `baseUrl`, then the client default. Protocol-keyed endpoints are destinations
-  for an already-selected protocol and never select one, so there is no
-  feedback loop.
+  for an already-selected protocol and never select one, so there is no feedback
+  loop.
 
 Within inference the order is an exact product/model exception, then a family
 rule, then the Chat Completions fallback. Matching is anchored and lowercase
@@ -86,8 +91,8 @@ protocol selection follows the docs tables.
 ## Bridge dispatch and per-route auth
 
 `opencode-provider.ts`'s client factory returns a dispatcher over three
-delegates that share the resolved API root. The SDKs append only their
-operation paths (`/responses`, `/chat/completions`, `/messages`,
+delegates that share the resolved API root. The SDKs append only their operation
+paths (`/responses`, `/chat/completions`, `/messages`,
 `/models/{model}:generateContent`):
 
 - `openai-chat` and `openai-responses` go to one `OpenAIClient` (constructor

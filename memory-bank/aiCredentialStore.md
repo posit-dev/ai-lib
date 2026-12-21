@@ -1,6 +1,10 @@
 ---
 title: Credential File Store
-description: SingleFileStore, the ai-credentials JSON key-value file behind ~/.posit/ai/auth/data.json. Read before changing atomic writes, file locking, permissions, watching, corruption handling, or when injecting another StoreBackendStorage backing.
+description: >-
+  SingleFileStore, the ai-credentials JSON key-value file behind
+  ~/.posit/ai/auth/data.json. Read before changing atomic writes, file
+  locking, permissions, watching, corruption handling, or when injecting
+  another StoreBackendStorage backing.
 package: ai-credentials
 ---
 

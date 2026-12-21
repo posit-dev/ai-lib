@@ -1,6 +1,11 @@
 ---
 title: ai-provider-bridge Architecture
-description: Bridge entrypoints and charter, User-Agent, custom headers, base URLs, discovery deadline and coalescing, credentials, provider transport quirks (Bedrock, web search, Vertex, Databricks), the Claude tool ledger (toolLedger), vscode.lm, estimated token usage and registration. Read before changing request shaping, headers, routing or discovery.
+description: >-
+  Bridge entrypoints and charter, User-Agent, custom headers, base URLs,
+  discovery deadline and coalescing, credentials, provider transport
+  quirks (Bedrock, web search, Vertex, Databricks), the Claude tool ledger
+  (toolLedger), vscode.lm, estimated token usage and registration. Read
+  before changing request shaping, headers, routing or discovery.
 package: ai-provider-bridge
 ---
 
@@ -15,10 +20,10 @@ layers and the VS Code extension host.
 
 ### Entrypoints
 
-- The root has the registry, the `ModelClient` contract, model discovery
-  helpers and the provider-to-auth-session map. It re-exports the model
-  capability helpers from `ai-config` and owns only the Gemini Interactions
-  thinking profiles, which are SDK routing logic.
+- The root has the registry, the `ModelClient` contract, model discovery helpers
+  and the provider-to-auth-session map. It re-exports the model capability
+  helpers from `ai-config` and owns only the Gemini Interactions thinking
+  profiles, which are SDK routing logic.
 - `/providers` has the `register*Provider()` functions, the model client classes
   and the AI SDK helpers.
 - `/positron` has the `vscode.lm` client machinery and is the only entrypoint
@@ -47,15 +52,16 @@ and `LOCAL_PROVIDER_IDS` (local endpoints, which need no credentials).
 
 ## Package Charter
 
-The bridge owns **wire protocols, transport quirks, credentials and model
-discovery**. Consumers own host policy: cache placement, model capability
-eligibility and pricing. Capabilities arrive as **explicit per-request chat
-params** (`supportsImages`, `usesExplicitPromptCaching`, …), never inferred from
-model IDs inside a client. When a param is absent the provider's default
-behavior applies, so a client that ignores a capability param is correct by
-default. A client may still veto a host instruction on transport grounds:
-`BedrockClient` honors the explicit prompt-caching opt-in only on its Mantle
-Responses route. That is wire knowledge, not policy.
+The bridge owns
+**wire protocols, transport quirks, credentials and model discovery**. Consumers
+own host policy: cache placement, model capability eligibility and pricing.
+Capabilities arrive as **explicit per-request chat params** (`supportsImages`,
+`usesExplicitPromptCaching`, …), never inferred from model IDs inside a client.
+When a param is absent the provider's default behavior applies, so a client that
+ignores a capability param is correct by default. A client may still veto a host
+instruction on transport grounds: `BedrockClient` honors the explicit
+prompt-caching opt-in only on its Mantle Responses route. That is wire
+knowledge, not policy.
 
 ### Charter exception
 
@@ -69,15 +75,14 @@ the charter.
 
 ### Explicit OpenAI prompt caching
 
-`prepareExplicitOpenAIRequest`
-(`src/model-clients/openai-prompt-caching.ts`) returns both the request-local
-messages and the `promptCacheKey` to send. The OpenAI and Bedrock clients call
-it unconditionally, passing their resolved `enabled` decision (host opt-in plus
-any transport veto) instead of branching on it. The strip helper is private, so
-there is no way to take the "no caching" path around the seam. Whenever caching
-is not explicit, every `openai.promptCacheBreakpoint` marker is stripped from
-the request-local copy, so a marker never reaches an endpoint that was not opted
-in.
+`prepareExplicitOpenAIRequest` (`src/model-clients/openai-prompt-caching.ts`)
+returns both the request-local messages and the `promptCacheKey` to send. The
+OpenAI and Bedrock clients call it unconditionally, passing their resolved
+`enabled` decision (host opt-in plus any transport veto) instead of branching on
+it. The strip helper is private, so there is no way to take the "no caching"
+path around the seam. Whenever caching is not explicit, every
+`openai.promptCacheBreakpoint` marker is stripped from the request-local copy,
+so a marker never reaches an endpoint that was not opted in.
 
 The seam owns these wire invariants:
 
@@ -85,9 +90,9 @@ The seam owns these wire invariants:
   with HTTP 400. `metadata.sessionId` is sent verbatim up to 64 characters and
   as its SHA-256 hex digest (exactly 64) beyond that, so a conversation keeps a
   stable key across turns. Hosts may send arbitrarily long session IDs (Posit
-  Assistant's subagent lineage IDs are colon-joined UUIDs). **Clients must never
-  pass a raw session ID as a cache key**, and the projection is private to the
-  seam.
+  Assistant's subagent lineage IDs are colon-joined UUIDs).
+  **Clients must never pass a raw session ID as a cache key**, and the
+  projection is private to the seam.
 - **Key presence and breakpoint eligibility cannot drift.** No session ID means
   no key and a full marker strip.
 - **No breakpoint on an empty block.** Bedrock Mantle rejects
@@ -148,9 +153,9 @@ bridge's `src/custom-headers.ts`.
 
 Every merge helper drops empty values and the SDK-managed names `accept`,
 `anthropic-version`, `authorization`, `content-type`, `x-api-key` and
-`x-goog-api-key`, which protects auth and version negotiation.
-`User-Agent` composes as described above. For any other name, the path decides
-who wins a collision:
+`x-goog-api-key`, which protects auth and version negotiation. `User-Agent`
+composes as described above. For any other name, the path decides who wins a
+collision:
 
 | Path                                                          | Winner                    |
 | ------------------------------------------------------------- | ------------------------- |
@@ -471,8 +476,7 @@ rejects `webSearchEnabled` unless the request uses OpenAI's own Responses route
 (not Chat Completions or Databricks' MLflow Responses), and `BedrockClient`
 rejects it unless the protocol is `openai-responses`. The veto is defense in
 depth for non-host consumers. Whether a model may advertise the toggle is
-decided upstream, at `ai-config`'s [capability
-finalization](aiConfig.md#web-search-capability-finalization-web-searchts).
+decided upstream, at `ai-config`'s [capability finalization](aiConfig.md#web-search-capability-finalization-web-searchts).
 
 Mantle search has its own IAM namespace and egress boundary:
 
@@ -506,8 +510,7 @@ before any network call or listener registration.
 
 Discovery sets `supportsWebSearch` on Gemini models from `ai-config`'s
 `isGeminiWebSearchEligible()` (Claude partner models stay `false`), and final
-advertisement is gated by the same [capability
-finalization](aiConfig.md#web-search-capability-finalization-web-searchts).
+advertisement is gated by the same [capability finalization](aiConfig.md#web-search-capability-finalization-web-searchts).
 
 On the wire, `@ai-sdk/google-vertex` sends `googleSearch` beside
 `functionDeclarations` (with `functionCallingConfig: VALIDATED`) through
@@ -535,9 +538,7 @@ other. `clearCache()` releases the pin together with the model cache.
 
 **Dispatch.** `ai-config`'s `inferDatabricksModelProfile` stamps each endpoint's
 `protocol` and the capabilities that protocol offers, or excludes an endpoint
-the pinned surface can't route. See [Databricks Native
-Routing](aiConfig.md#databricks-native-routing-databricks-helpersts-gemini-generate-contentts).
-The client factory holds three delegates for the workspace and picks one per
+the pinned surface can't route. See [Databricks Native Routing](aiConfig.md#databricks-native-routing-databricks-helpersts-gemini-generate-contentts). The client factory holds three delegates for the workspace and picks one per
 `chat()` call from `params.protocol`:
 
 - `AnthropicClient`, with a bearer `authToken`
@@ -654,14 +655,14 @@ rejected request leaves no listener.
 **`renderingRevision(transport, modelId)`** names a Claude transport's body
 rendering, for hosts that compare what the provider received. Models that render
 `tools`, `system` or `messages` differently get different revisions; models
-sharing one may continue each other's requests. **Bump a transport's revision
-whenever the body it sends for the same chat params changes**, through a change
-here or an SDK upgrade. Golden bodies and a per-model revision guard in
-`anthropic-tool-changes-wire.test.ts` catch drift, within limits described in
-`rendering-revision.ts`. A golden regenerated or edited under the same revision
-passes, so **a changed golden without a revision bump is a review finding**. The
-goldens and guard run in ai-lib's CI against its own lockfile, not in hosts'
-tests.
+sharing one may continue each other's requests.
+**Bump a transport's revision whenever the body it sends for the same chat params changes**,
+through a change here or an SDK upgrade. Golden bodies and a per-model revision
+guard in `anthropic-tool-changes-wire.test.ts` catch drift, within limits
+described in `rendering-revision.ts`. A golden regenerated or edited under the
+same revision passes, so
+**a changed golden without a revision bump is a review finding**. The goldens
+and guard run in ai-lib's CI against its own lockfile, not in hosts' tests.
 
 ## VS Code Language Model (vscode.lm) Integration
 
@@ -681,9 +682,9 @@ Neither the `vscode.lm` consumer API nor the `LanguageModelChatProvider` API has
 a usage channel: providers can only stream text, tool call, data and thinking
 parts. Positron's own LM providers work around this with a side-channel
 `LanguageModelDataPart` (`mimeType: "text/x-json"`, payload
-`{type: "usage", data: {...}}`) at the end of the stream, which
-`VscodeLmClient` turns into a `finish-step` with real usage. GitHub Copilot
-Chat's provider and other third-party vendors never emit it.
+`{type: "usage", data: {...}}`) at the end of the stream, which `VscodeLmClient`
+turns into a `finish-step` with real usage. GitHub Copilot Chat's provider and
+other third-party vendors never emit it.
 
 **The trigger is "the stream ended with no usage part"**, not a vendor
 allowlist. It covers Copilot, steps aside if a provider starts reporting real

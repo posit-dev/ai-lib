@@ -26,17 +26,17 @@ source as `"*"` workspace dependencies.
   Positron settings arrive through injected loader options.
 - `ai-config` and `ai-config/jsonc` stay free of Node FS APIs. Filesystem I/O
   lives in `ai-config/node`.
-- In `ai-credentials`, `/types` stays browser-safe, `/store` imports no
-  sibling, the root never imports `/store` (backends are injected) and
-  `/store-backend` never imports `@assistant/*`.
+- In `ai-credentials`, `/types` stays browser-safe, `/store` imports no sibling,
+  the root never imports `/store` (backends are injected) and `/store-backend`
+  never imports `@assistant/*`.
 - The provider, protocol and client-kind vocabularies are duplicated in
   `ai-config` and the bridge, never imported across, so a bridge type change
   can't silently alter the disk format. `typechecks/shape-guard.typecheck.ts`
   fails `npm run check-types` until both sides match. See "Shape Guard" in
   `memory-bank/aiConfig.md`.
-- `ai-credentials`'s `providerEnvRegistry.ts` has an `-external` variant with
-  an empty registry, because external builds have no secret env vars. The
-  consuming app's build config swaps it in.
+- `ai-credentials`'s `providerEnvRegistry.ts` has an `-external` variant with an
+  empty registry, because external builds have no secret env vars. The consuming
+  app's build config swaps it in.
 
 ## Architecture
 
@@ -84,17 +84,17 @@ Don't edit it by hand.
 
 ## Testing
 
-**For bug fixes, run the repro test before writing the fix and confirm it
-fails.** Keep tests that catch real regressions in public contracts, fixed bugs,
-edge cases or persisted formats. Remove scaffolding tests and redundant coverage
+**For bug fixes, run the repro test before writing the fix and confirm it fails.**
+Keep tests that catch real regressions in public contracts, fixed bugs, edge
+cases or persisted formats. Remove scaffolding tests and redundant coverage
 before finishing. When you add a row to a data table, such as capability rules,
 pricing or ID normalization, don't add a test that copies its values back. Test
 the table's lookup, precedence and fallback once.
 
 - Put tests in `src/**/__tests__/` with their domain and shared fixtures in the
-  package's `tests/helpers/`. Keep configuration, storage, credential,
-  provider, wire and build-process contracts in separate suites. Helpers handle
-  setup and cleanup without embedding expected behavior or shared mutable state.
+  package's `tests/helpers/`. Keep configuration, storage, credential, provider,
+  wire and build-process contracts in separate suites. Helpers handle setup and
+  cleanup without embedding expected behavior or shared mutable state.
 - Wait on readiness signals, events, injected timing seams or `vi.waitFor`, not
   sleeps. Keep representative real filesystem, watcher, permission, lock and
   process tests.
@@ -103,19 +103,18 @@ the table's lookup, precedence and fallback once.
 - Require empty stderr and no unexpected Vitest `stdout |` or `stderr |`
   sections. Capture and assert intentional output locally.
 - Run the affected workspace tests, `npm run check-types` and
-  `npm run format:check`, plus bridge lint when relevant. When build
-  coordinator behavior changes, run
-  `npm run test:build-coordinator -w ai-provider-bridge` after a full build.
+  `npm run format:check`, plus bridge lint when relevant. When build coordinator
+  behavior changes, run `npm run test:build-coordinator -w ai-provider-bridge`
+  after a full build.
 
 ## Releasing
 
 Hosts build all three packages from source through the submodule. Only
 `ai-provider-bridge` is released, as a tarball on a GitHub Release. esbuild
-bundles `ai-config` and `ai-credentials` into its `dist/` (they are
-deliberately absent from the build coordinator's `externalDeps`), so its
-runtime is self-contained. The tarball still declares `"*"` dependencies on both
-and its `.d.ts` files reference them, so it isn't a standalone registry
-install.
+bundles `ai-config` and `ai-credentials` into its `dist/` (they are deliberately
+absent from the build coordinator's `externalDeps`), so its runtime is
+self-contained. The tarball still declares `"*"` dependencies on both and its
+`.d.ts` files reference them, so it isn't a standalone registry install.
 
 Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and
 packs the bridge and creates a release with notes generated from merged PRs.

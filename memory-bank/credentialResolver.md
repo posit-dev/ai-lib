@@ -1,6 +1,10 @@
 ---
 title: Credential Resolver & Persisted Formats
-description: The ai-credentials resolver, backends, sign-in attempts, OAuth refresh and renewal, Databricks, Connect and Claude gateway grants, the data.json record format, AWS key mutations, env resolution and storage keys. Read before changing credential resolution or anything persisted.
+description: >-
+  The ai-credentials resolver, backends, sign-in attempts, OAuth refresh
+  and renewal, Databricks, Connect and Claude gateway grants, the
+  data.json record format, AWS key mutations, env resolution and storage
+  keys. Read before changing credential resolution or anything persisted.
 package: ai-credentials
 ---
 
@@ -21,8 +25,8 @@ handle go through the acquisition engine; everything else goes to
 `backend.getCredentials`.
 
 Provider IDs are plain strings (`ResolvedProviderId`), so custom catalog
-providers (`ai-config`'s branded `CustomProviderId`) work without an import
-edge from `ai-credentials` to `ai-config`.
+providers (`ai-config`'s branded `CustomProviderId`) work without an import edge
+from `ai-credentials` to `ai-config`.
 
 `getAccessToken` and `startDeviceAuth` are source-compatibility adapters for
 consumers that haven't migrated; new callers shouldn't use them. They run over
@@ -41,15 +45,15 @@ flow. Otherwise it returns one of four statuses. The types cover host-run flows
 as well as the engine's own. The engine itself produces only `device-code` and
 `authorization-code` challenges and `already-in-progress`.
 
-- `started` carries a challenge with an opaque attempt ID. Callers show what
-  the challenge asks for and cancel with `cancelAuthentication(attemptId)`.
+- `started` carries a challenge with an opaque attempt ID. Callers show what the
+  challenge asks for and cancel with `cancelAuthentication(attemptId)`.
   - A `code-entry` challenge has no callback. The user pastes a code from the
     provider's page, so the host shows a code field and submits the code through
     its own auth service. `CredentialProvider` has no method for it.
-  - An `external-browser` challenge means an external process, such as a
-    spawned `gcloud` CLI, owns the browser flow. Callers show its
-    `instructions`. `url` is absent when the process opens the browser itself
-    and no URL is known up front, so callers must not depend on it.
+  - An `external-browser` challenge means an external process, such as a spawned
+    `gcloud` CLI, owns the browser flow. Callers show its `instructions`. `url`
+    is absent when the process opens the browser itself and no URL is known up
+    front, so callers must not depend on it.
 - `already-in-progress` means an attempt for this provider is already running,
   or being set up, in this process. No attempt was created and no attempt ID is
   returned. Callers should report a pending sign-in, not a failure.
@@ -107,10 +111,10 @@ needs from a separate entry point, so `vscode` never loads outside Positron.
   maps persisted records to runtime credentials and supplies the OAuth hooks
   when `oauthConfigForProvider` is given.
 - `createPositronBackend` (`ai-credentials/positron`) wraps
-  `vscode.authentication` and shapes the session token with
-  `shapeCredentials`. It has **no** OAuth hooks, because Positron's auth
-  extension owns sign-in, so OAuth providers resolve through `getCredentials`.
-  `getCredentialsWithPrompt` is the deliberate sign-in path.
+  `vscode.authentication` and shapes the session token with `shapeCredentials`.
+  It has **no** OAuth hooks, because Positron's auth extension owns sign-in, so
+  OAuth providers resolve through `getCredentials`. `getCredentialsWithPrompt`
+  is the deliberate sign-in path.
 
 The store backend needs neither the provider registry nor the catalog. The
 consumer injects `resolveAuthMethod(providerId)` and
@@ -128,8 +132,8 @@ fresh enough, otherwise refresh and persist the rotated token. The transaction
 notes the record's generation, and new tokens or a refresh error persist only
 while the record still holds it, so an overtaken refresh writes nothing. A
 response without a `refresh_token` keeps the stored one. Client-credentials
-tokens (including environment M2M) stay out of the transaction because they
-live only in process memory.
+tokens (including environment M2M) stay out of the transaction because they live
+only in process memory.
 
 ### Renewal timing
 

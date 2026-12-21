@@ -1,6 +1,12 @@
 ---
 title: ai-config Architecture
-description: Design of ai-config, covering the providers.json schema, load, enforce, build and watch resolution pipeline, precedence ladders, read salvage and issues, legacy Positron settings, agentEngines, file I/O seams, shape guard, model capability inference, web-search finalization, Databricks and Gemini profiles, OpenCode routing. Consult before changing config or capabilities.
+description: >-
+  Design of ai-config, covering the providers.json schema, load, enforce,
+  build and watch resolution pipeline, precedence ladders, read salvage
+  and issues, legacy Positron settings, agentEngines, file I/O seams,
+  shape guard, model capability inference, web-search finalization,
+  Databricks and Gemini profiles, OpenCode routing. Consult before
+  changing config or capabilities.
 package: ai-config
 ---
 
@@ -16,8 +22,8 @@ capability tables (see Model Capability Inference below).
 
 It is a dependency-light leaf. It does not import `ai-provider-bridge`,
 `ai-credentials` or `vscode`. Vocabulary compatibility with the bridge is
-enforced at compile time by a shape guard (see [Shape Guard](#shape-guard)),
-not by an import edge. `packages/ai-config/README.md` owns the API reference
+enforced at compile time by a shape guard (see [Shape Guard](#shape-guard)), not
+by an import edge. `packages/ai-config/README.md` owns the API reference
 (entrypoints, exports, option types).
 
 ## Entrypoints
@@ -36,23 +42,22 @@ Legacy Positron settings reach the loader through two independent options,
 `legacyPositronSettings` (an injected two-method reader for the user-set
 channel) and `legacyPositronEnforcedSettings` (a boolean for the
 `POSITRON_ENFORCED_SETTINGS` admin channel). No entry imports `vscode`, and the
-map and translator live inside ai-config (see [Legacy Positron
-settings](#legacy-positron-settings-provider-settings-migration)).
+map and translator live inside ai-config (see [Legacy Positron settings](#legacy-positron-settings-provider-settings-migration)).
 
 Design points that are easy to miss:
 
-- **`CustomProviderId` is branded.** `mintCustomProviderId()` is the only way
-  to produce one, and it runs the collision checks.
-- **`BEDROCK_DEFAULTS` is deliberately absent from
-  `PROVIDER_CONNECTION_DEFAULTS`.** Layering a baked-in region into the resolved
-  connection made it outrank a stored credential region downstream. A
-  default-layer region would also pass auth readiness, so every install would
-  fetch Bedrock models. Hosts still use it as a last resort when synthesizing
-  credentials for a configured AWS profile. An AWS environment identity alone
-  never makes Bedrock ready, though Positron applies the fallback when someone
-  explicitly asks for a Bedrock session. The constant is exported for that and
-  for the standalone configure form's default region. Do not "fix" the omission
-  by adding Bedrock to the defaults map.
+- **`CustomProviderId` is branded.** `mintCustomProviderId()` is the only way to
+  produce one, and it runs the collision checks.
+- **`BEDROCK_DEFAULTS` is deliberately absent from `PROVIDER_CONNECTION_DEFAULTS`.**
+  Layering a baked-in region into the resolved connection made it outrank a
+  stored credential region downstream. A default-layer region would also pass
+  auth readiness, so every install would fetch Bedrock models. Hosts still use
+  it as a last resort when synthesizing credentials for a configured AWS
+  profile. An AWS environment identity alone never makes Bedrock ready, though
+  Positron applies the fallback when someone explicitly asks for a Bedrock
+  session. The constant is exported for that and for the standalone configure
+  form's default region. Do not "fix" the omission by adding Bedrock to the
+  defaults map.
 - **`readUserCustomProviderEntry`** is the narrow edit seam. It returns one full
   custom entry exactly as authored, before overlays or derivation. A missing
   file or entry returns `undefined`, a non-custom id raises
@@ -77,12 +82,13 @@ JSON Schema:
 
 **Capability maps (single source of truth).** `BUILTIN_CONNECTION_SECTIONS` and
 `CUSTOM_CONNECTION_SECTIONS` name which of `aws` / `azure` / `googleCloud` /
-`snowflake` / `positaiLogin` each provider carries. Both are `satisfies
-Record<...>`, so a missing key is a compile error. `positaiLogin` attaches to
-the built-in `positai` key only. `azure` attaches to the built-in `ms-foundry`
-key only; custom `ms-foundry` providers stay required-API-key. Of the custom
-kinds only `aws`, `google-vertex` and `snowflake` carry a cloud section; the
-API-key kinds carry `apiKeyHelper` (below).
+`snowflake` / `positaiLogin` each provider carries. Both are
+`satisfies
+Record<...>`, so a missing key is a compile error. `positaiLogin`
+attaches to the built-in `positai` key only. `azure` attaches to the built-in
+`ms-foundry` key only; custom `ms-foundry` providers stay required-API-key. Of
+the custom kinds only `aws`, `google-vertex` and `snowflake` carry a cloud
+section; the API-key kinds carry `apiKeyHelper` (below).
 
 **Supported custom kinds are a subset of client kinds.** `providers.custom`
 entries are restricted to `SUPPORTED_CUSTOM_CLIENT_KIND_VALUES`, a local mirror
@@ -108,8 +114,8 @@ acquired at runtime by `@azure/identity` in the bridge, so nothing secret is
 stored.
 
 **Scalar connection fields.** `BUILTIN_SCALAR_CONNECTION_FIELDS` is the one
-definition of per-provider scalar fields the section machinery can't express.
-It feeds both the strict per-key blocks and the permissive superset.
+definition of per-provider scalar fields the section machinery can't express. It
+feeds both the strict per-key blocks and the permissive superset.
 
 - `opencode.product` (`"go" | "zen"`) resolves to a base URL at catalog build
   and never reaches the bridge.
@@ -119,8 +125,7 @@ It feeds both the strict per-key blocks and the permissive superset.
   gateway that forwards it. Absent means "infer from `baseUrl`": the canonical
   hosted origin gives `portkey`, anything else `upstream`. It reaches the bridge
   as `ResolvedConnection.keyType`. The three connection modes this produces are
-  in
-  [providerGuide.md](providerGuide.md#protocol-dispatching-clients-gateway-providers).
+  in [providerGuide.md](providerGuide.md#protocol-dispatching-clients-gateway-providers).
   - An invalid `PORTKEY_KEY_TYPE` (for example `Portkey`) fails the whole env
     source's strict schema. Every env connection setting, including
     `PORTKEY_BASE_URL` and other providers' env vars, is dropped and an issue is
@@ -137,14 +142,16 @@ It feeds both the strict per-key blocks and the permissive superset.
     an unknown field, keep the block.
 
 **`apiKeyHelper` (command-supplied API key).** A provider block may name a
-command that prints its key: `{ command, args?, timeoutMs?, refreshIntervalMs?
-}` (strict, non-secret). `args` present means exec without a shell; absent means
-`command` is one shell line. It is a capability section on the API-key built-ins
-and matching custom kinds, but not on `snowflake-cortex` or custom `snowflake`
-(TOML selection outranks a key) or the other non-key providers. ai-config only
-parses it and carries it on `ResolvedConnection.apiKeyHelper`, never merged with
-defaults. Running it is a host concern. A helper edit changes `connection`, so
-the catalog diff reports it with no watcher-specific code.
+command that prints its key:
+`{ command, args?, timeoutMs?, refreshIntervalMs?
+}` (strict, non-secret).
+`args` present means exec without a shell; absent means `command` is one shell
+line. It is a capability section on the API-key built-ins and matching custom
+kinds, but not on `snowflake-cortex` or custom `snowflake` (TOML selection
+outranks a key) or the other non-key providers. ai-config only parses it and
+carries it on `ResolvedConnection.apiKeyHelper`, never merged with defaults.
+Running it is a host concern. A helper edit changes `connection`, so the catalog
+diff reports it with no watcher-specific code.
 
 **Strict validation vs. permissive working type.** Strictness is a parse-time
 property. The inferred built-in blocks and `ResolvedConnection` stay a
@@ -182,11 +189,10 @@ engines-off, the gate, path resolution, engine ids) belongs to the host.
   deliberately sits outside `recoverValidStack`. `resolveAgentEngines` folds
   every read source's block, not just the sources recovery kept, so an enforced
   master switch survives an unrelated provider problem in the same overlay.
-  `mergeAndValidate` leaves `agentEngines` out, so an engine problem never
-  drops an overlay's provider policy. The fold salvages each block itself, so a
-  source built without salvage by a caller of the pure resolver still merges
-  validly. The result is `agentEngines` on the report (`{}` when no layer sets
-  one).
+  `mergeAndValidate` leaves `agentEngines` out, so an engine problem never drops
+  an overlay's provider policy. The fold salvages each block itself, so a source
+  built without salvage by a caller of the pure resolver still merges validly.
+  The result is `agentEngines` on the report (`{}` when no layer sets one).
 - **Provenance.** The same fold records which source decided the master switch
   and each built-in engine's `enabled` (`enforced` / `user` / `default` /
   `unset`), and which layer's entry won each resolved ACP agent (`enforced` /
@@ -234,13 +240,13 @@ strict. The tolerant parser shares JSONC syntax parsing with the strict parser,
 then calls `salvageProvidersConfig`. Unknown root or provider keys, a
 wrong-typed `$schema`, invalid built-in blocks and invalid custom entries are
 dropped one whole block at a time with one issue; valid siblings survive.
-Non-object roots or `providers` and unsupported versions degrade to `{}`
-because their semantics are not safe to reconstruct. The final full-schema parse
-is a runtime seal: downstream recovery may rely on the user source being valid
-on its own. A seal failure degrades to `{}` with an error issue instead of
-throwing. A malformed or missing file therefore never throws on load or watch;
-silent readers return recoverable sources plus structured issues, and the
-load and watch orchestrators own issue rendering.
+Non-object roots or `providers` and unsupported versions degrade to `{}` because
+their semantics are not safe to reconstruct. The final full-schema parse is a
+runtime seal: downstream recovery may rely on the user source being valid on its
+own. A seal failure degrades to `{}` with an error issue instead of throwing. A
+malformed or missing file therefore never throws on load or watch; silent
+readers return recoverable sources plus structured issues, and the load and
+watch orchestrators own issue rendering.
 
 **Env fragments use the fragment profile.** One internal walker has two
 profiles. The user file uses the full profile: whole blocks are kept or dropped
@@ -269,10 +275,11 @@ JSON is handled by the reader first).
 value to an older reader, so that provider's block is dropped while siblings
 survive. This is a known, accepted gap.
 
-**Reports and logging.** Every source reader returns the same `{ source?, issues
-}` report and never logs. Internal legacy Positron providers report their
-current invalid keys on every read, including recurrence after a fix; the
-exported `translateLegacyPositronSettings` compatibility function keeps
+**Reports and logging.** Every source reader returns the same
+`{ source?, issues
+}` report and never logs. Internal legacy Positron providers
+report their current invalid keys on every read, including recurrence after a
+fix; the exported `translateLegacyPositronSettings` compatibility function keeps
 warn-once behavior. `resolveProviderCatalogReport` is silent and carries
 overlay-drop issues; `resolveProviderCatalog` renders them for compatibility.
 The one-shot node load renders its complete report once, while the watcher
@@ -289,9 +296,9 @@ renders only newly added or changed issues after snapshot comparison.
   rule (`highest-wins`) and each layer's value and status.
 - `issues`: read and resolve issues. Each carries a `scope`, `"source"` for
   read-stage issues and `"providers"` for resolve-stage recovery drops that
-  discarded only an overlay's provider configuration. It has no `message`,
-  since parser text can quote the input; callers word issues from severity,
-  scope, path and source.
+  discarded only an overlay's provider configuration. It has no `message`, since
+  parser text can quote the input; callers word issues from severity, scope,
+  path and source.
 
 It is read-only and silent, and shares the loader's single source assembly
 (`readCatalogLayers`, called by both it and `loadProviderCatalogReport`), so it
@@ -316,16 +323,16 @@ sees exactly the sources a load resolves.
   survives an overlay recovery dropped.
 - **Statuses.** `effective`; `overridden` (a higher layer won); `no-effect` (an
   enforced layer won); `dropped` (its source was dropped by recovery, or nothing
-  holds the leaf after the fold). Env values are tagged with their variable
-  (for example `$OPENAI_BASE_URL`), read from the same mapping table as the env
+  holds the leaf after the fold). Env values are tagged with their variable (for
+  example `$OPENAI_BASE_URL`), read from the same mapping table as the env
   reader.
 - **Masking.** `providers-config-safe-fields.ts` declares, typed against the
   schema's inferred types, which fields are shown (`safe`), shown without
   userinfo, query and fragment (`url`), or shown as `"<configured>"`
-  (`apiKeyHelper`). `stripUrlSecrets` reads a URL with a host through
-  `new URL`, so lenient spellings like `https:/user:pw@host` lose their
-  userinfo, and otherwise keeps only the text after the last `@`. Everything
-  else renders `"<masked>"` with keys kept, so a new schema field starts masked.
+  (`apiKeyHelper`). `stripUrlSecrets` reads a URL with a host through `new URL`,
+  so lenient spellings like `https:/user:pw@host` lose their userinfo, and
+  otherwise keeps only the text after the last `@`. Everything else renders
+  `"<masked>"` with keys kept, so a new schema field starts masked.
   `customHeaders.*` and every `agentEngines.acp.*` field are deliberately
   undeclared. Issue text never quotes parser or OS messages (an unreadable file
   names only its errno code).
@@ -439,10 +446,11 @@ together when the legacy channels retire.
 settings into providers.json do not clear them, because old builds and settings
 sync still read the legacy channel. Keeping the `legacy-positron` fallback there
 would silently resurrect a stale legacy value after a providers.json value is
-cleared. Migrated hosts therefore pass only `legacyPositronEnforcedSettings:
-true` (admin enforcement keeps working), and the assistant extension passes the
-reader only on pre-migration Positron. Retiring either layer later is
-loader-internal, with no consumer edits.
+cleared. Migrated hosts therefore pass only
+`legacyPositronEnforcedSettings:
+true` (admin enforcement keeps working), and
+the assistant extension passes the reader only on pre-migration Positron.
+Retiring either layer later is loader-internal, with no consumer edits.
 
 ## File I/O Seams
 
@@ -467,8 +475,8 @@ without managing locking, atomicity or watch lifecycle.
     via `wholeSourceIssue` / `sourcedWholeSourceIssue`, so an error with a path
     is unrepresentable.
   - Hosts surface only error-severity issues in the UI. Warning drops are
-    log-only because the file is shared across consumers with different
-    provider vocabularies.
+    log-only because the file is shared across consumers with different provider
+    vocabularies.
   - `parseJsonc` reports syntax errors as 1-based `line L, column C` (computed
     from the text, since `jsonc-parser` only carries offsets). Whole-source
     messages are source-agnostic (`Invalid JSONC: ...`) so hosts compose the
@@ -481,15 +489,15 @@ without managing locking, atomicity or watch lifecycle.
 - **Mutate failures are typed.** When the existing file fails to parse or
   validate, or the mutator's result fails validation, `mutateProvidersConfig`
   rejects with `ProvidersConfigInvalidError`: `configPath`, `phase`
-  (`existing-file` | `proposed-result`) and `detail` (`syntax` with jsonc
-  code, line and column, or `schema` with Zod issue paths and messages). These
-  fields are secret-safe, so hosts may show them. `invalid_type` messages are
-  rebuilt from the expected type, because Zod's own message can print a
-  file-controlled `constructor.name`. Other built-in messages name only schema
-  values or key names, and custom messages name keys only. The detail and phase
-  types are browser-safe and exported from the pure entry; the class is
-  node-only. Read failures (for example EACCES) stay plain errors. `parseJsonc`
-  throws `JsoncSyntaxError`, a `SyntaxError` carrying the position.
+  (`existing-file` | `proposed-result`) and `detail` (`syntax` with jsonc code,
+  line and column, or `schema` with Zod issue paths and messages). These fields
+  are secret-safe, so hosts may show them. `invalid_type` messages are rebuilt
+  from the expected type, because Zod's own message can print a file-controlled
+  `constructor.name`. Other built-in messages name only schema values or key
+  names, and custom messages name keys only. The detail and phase types are
+  browser-safe and exported from the pure entry; the class is node-only. Read
+  failures (for example EACCES) stay plain errors. `parseJsonc` throws
+  `JsoncSyntaxError`, a `SyntaxError` carrying the position.
 - **Mutate** gives cross-process safety entirely inside `mutateProvidersConfig`
   (a file lock, an in-process queue per path, exclusive first creation and
   atomic rename), so callers just supply a mutator. It resolves `true` only if
@@ -529,9 +537,9 @@ without managing locking, atomicity or watch lifecycle.
 JSONC parsing through the browser-safe `jsonc-parser`. It materializes the parse
 tree with null-prototype objects so raw keys such as `__proto__` survive
 unchanged for schema validation rather than mutating an intermediate object's
-prototype. Strict parsing (mutation) and tolerant
-parsing (reads) are separate named functions over it, with no mode flag.
-Machine-supplied environment fragments keep strict `JSON.parse`.
+prototype. Strict parsing (mutation) and tolerant parsing (reads) are separate
+named functions over it, with no mode flag. Machine-supplied environment
+fragments keep strict `JSON.parse`.
 
 ## Model Capability Inference (`src/model-capabilities/`)
 
@@ -604,10 +612,10 @@ fallback number as published metadata.
 Every provider case mirrors the static capabilities the bridge's provider
 builder declares. Where a builder derives values from live API responses (Vertex
 token limits, for example), inference approximates with the family table and
-keeps feature flags conservative. **Understating a capability degrades
-gracefully; overstating it breaks requests.** Providers with no rule
-(`ms-foundry`, `openai-compatible`, custom ids) stay at the baseline, because
-their endpoints are unknown.
+keeps feature flags conservative.
+**Understating a capability degrades gracefully; overstating it breaks requests.**
+Providers with no rule (`ms-foundry`, `openai-compatible`, custom ids) stay at
+the baseline, because their endpoints are unknown.
 
 Decisions behind the less obvious cases:
 
@@ -755,16 +763,16 @@ Classification rules, in order:
   tiers differ in budget range and whether thinking can be disabled, and 3.x
   variants differ in the levels they accept.
 - **Multi-entity rules.** Endpoints can traffic-split across served entities.
-  - Every _configured_ entity participates. `traffic_config` is deliberately
-    not read, because splits change independently of the configuration observed
+  - Every _configured_ entity participates. `traffic_config` is deliberately not
+    read, because splits change independently of the configuration observed
     here.
   - The native route requires every entity to resolve to the same protocol.
     Mixed, empty, or ambiguous results prefer unified MLflow Responses when
     every entity advertises it and is eligible, then fall back to `openai-chat`
     when chat is unanimously advertised.
-  - Capabilities aggregate conservatively across same-protocol entities:
-    minimum numeric limits, intersection of media-type and effort-level sets,
-    boolean AND, and `vendor` or `family` only when unanimous.
+  - Capabilities aggregate conservatively across same-protocol entities: minimum
+    numeric limits, intersection of media-type and effort-level sets, boolean
+    AND, and `vendor` or `family` only when unanimous.
   - The whole computation is entity-order invariant.
 - **Fallback stamps are always explicit**, never `undefined`. A gateway endpoint
   gets `mlflow-responses` when every entity advertises it and can stream tool
@@ -780,13 +788,12 @@ _original_ inferred protocol. `resolveModels` merges user capability overrides
 into the flat model object before `attachRouting`, so nothing downstream can
 tell a user-supplied capability value from an inferred one, and no safe
 protocol-keyed mask can be built after that point. LiteLLM has the same
-limitation. A real fix needs a provenance or profile seam through the
-resolution pipeline.
+limitation. A real fix needs a provenance or profile seam through the resolution
+pipeline.
 
 **Media types are masked on every route.** No Databricks route accepts PDF
-input. The OpenAI-compatible chat surface does not, and the [provider-native API
-matrix](https://docs.databricks.com/aws/en/machine-learning/model-serving/provider-native-apis)
-documents native input as text and image for Anthropic Messages and OpenAI
+input. The OpenAI-compatible chat surface does not, and the
+[provider-native API matrix](https://docs.databricks.com/aws/en/machine-learning/model-serving/provider-native-apis) documents native input as text and image for Anthropic Messages and OpenAI
 Responses, and text, image, video, and audio for Gemini generateContent. The
 chat fallback and every native route therefore advertise the image set only
 (`DATABRICKS_IMAGE_MEDIA_TYPES`), dropping the vendor tables' `application/pdf`.
@@ -794,15 +801,13 @@ Gemini's video and audio input is outside the capability surface and is not
 advertised either.
 
 **Hosted pay-per-token Responses endpoints advertise no thinking controls.**
-Databricks documents `store` and `previous_response_id` as [unsupported on
-pay-per-token foundation
-models](https://docs.databricks.com/aws/en/machine-learning/model-serving/query-openai-responses#limitations),
-returning a 400 if specified. Responses thinking mode sends `store: false` plus
-an encrypted-reasoning round-trip whenever thinking is on. External endpoints
-support the full Responses parameter set and keep the table's levels.
+Databricks documents `store` and `previous_response_id` as
+[unsupported on pay-per-token foundation models](https://docs.databricks.com/aws/en/machine-learning/model-serving/query-openai-responses#limitations), returning a 400 if specified. Responses thinking mode sends `store: false`
+plus an encrypted-reasoning round-trip whenever thinking is on. External
+endpoints support the full Responses parameter set and keep the table's levels.
 
-**Non-native endpoints prefer the unified MLflow Responses API over chat
-completions.** The gateway exposes `/ai-gateway/mlflow/v1/responses` next to
+**Non-native endpoints prefer the unified MLflow Responses API over chat completions.**
+The gateway exposes `/ai-gateway/mlflow/v1/responses` next to
 `/ai-gateway/mlflow/v1/chat/completions`. It is a different API from the
 `openai/v1/responses` **native passthrough**, which Databricks refuses for
 models it does not proxy natively. When every served entity advertises
@@ -851,9 +856,9 @@ roll-up is the only source of truth. Verified gateway strings:
   `/ai-gateway/anthropic/v1`, `/serving-endpoints/anthropic/v1`, and the
   per-endpoint `ai_gateway_url` host alike.
 - `openai/v1/responses` and `gemini/v1/streamGenerateContent`, from a captured
-  Unity Catalog model-services response. Gemini lists unary
-  (`generateContent`) and streaming separately, and chat always streams, so the
-  streaming type is the one required.
+  Unity Catalog model-services response. Gemini lists unary (`generateContent`)
+  and streaming separately, and chat always streams, so the streaming type is
+  the one required.
 
 Do **not** "correct" `openai/v1/responses` to the `mlflow/v1/responses` seen in
 a roll-up. They are different APIs, and the same model answers 200 on one and

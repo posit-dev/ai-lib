@@ -1,6 +1,11 @@
 ---
 title: Provider Implementation Guide
-description: How to add an LLM provider to ai-provider-bridge. Read when writing a model client, fetcher or registrar, custom provider kinds (providers.custom), protocol-dispatching gateways (LiteLLM, Portkey modes), auth mapping, thinking levels, customHeaders or ambient cloud credentials (Vertex, Foundry Entra).
+description: >-
+  How to add an LLM provider to ai-provider-bridge. Read when writing a
+  model client, fetcher or registrar, custom provider kinds
+  (providers.custom), protocol-dispatching gateways (LiteLLM, Portkey
+  modes), auth mapping, thinking levels, customHeaders or ambient cloud
+  credentials (Vertex, Foundry Entra).
 package: ai-provider-bridge
 ---
 
@@ -37,9 +42,7 @@ works:
 - act only on the capability params the host passes (`supportsImages`,
   `usesExplicitPromptCaching`, …).
 
-A new client on a Claude route must also follow the [tool ledger
-contract](architecture.md#tool-set-changes-on-claude-routes-toolledger) for
-`toolLedger`.
+A new client on a Claude route must also follow the [tool ledger contract](architecture.md#tool-set-changes-on-claude-routes-toolledger) for `toolLedger`.
 
 ## 3. Add capability helpers (optional)
 
@@ -63,8 +66,8 @@ See "Future-model fallbacks" in [aiConfig.md](aiConfig.md).
   usually means the provider default, not disabled.
 - In `chat()`, check `isThinkingEnabled(params.thinkingEffort)` (`src/utils.ts`)
   and map the effort to the provider's API parameter.
-- Emit `reasoning-start/delta/end` parts (AI SDK providers do). Consumers
-  handle them generically.
+- Emit `reasoning-start/delta/end` parts (AI SDK providers do). Consumers handle
+  them generically.
 
 ## 4. Implement the model fetcher
 
@@ -117,8 +120,8 @@ exports a second `registerCustom*Provider` registrar, listed in
   fallback model lists must be an explicit built-in fetcher policy, not shared
   with the custom registrar. Users declare non-discoverable custom models in
   configuration.
-- The **client factory** is registered under the kind key only (e.g.
-  `"litellm"`), never the custom ID. Chat resolution reaches it through
+- The **client factory** is registered under the kind key only
+  (e.g. `"litellm"`), never the custom ID. Chat resolution reaches it through
   `getClientForProviderOrKind`'s `clientKind` fallback, which reads the
   _current_ catalog kind. `ProviderRegistry` has no unregister, and consumers
   re-run registration against the same registry on live `providers.json`
@@ -151,9 +154,9 @@ reference:
   `protocol`. A protocol with no route is rejected with an error naming the
   model.
 - The fetcher stamps a default protocol on each alias. Family detection is
-  single-sourced in `ai-config` (`classifyLitellmModel`), shared with
-  capability inference so routing and capabilities agree. The catalog resolver
-  applies user override, then connection `protocol`, then the fetcher stamp.
+  single-sourced in `ai-config` (`classifyLitellmModel`), shared with capability
+  inference so routing and capabilities agree. The catalog resolver applies user
+  override, then connection `protocol`, then the fetcher stamp.
 - Both delegates get the same normalized base URL and credentials.
   `customHeaders` must reach every delegate, since gateway tenancy headers are
   route-independent. Auth headers stay delegate-owned.
@@ -186,9 +189,8 @@ all of them. Another protocol dispatcher is not enough on its own. Until then,
 mirror this convention rather than force a shallow abstraction.
 
 Databricks and OpenCode also dispatch by protocol, but with their own routing
-and credential rules. See
-[Databricks](architecture.md#databricks-pinned-surface--native-protocol-dispatch)
-(pinned surface, three delegates) and [opencodeRouting.md](opencodeRouting.md).
+and credential rules. See [Databricks](architecture.md#databricks-pinned-surface--native-protocol-dispatch) (pinned surface, three delegates) and
+[opencodeRouting.md](opencodeRouting.md).
 
 For a new gateway provider:
 
@@ -196,9 +198,9 @@ For a new gateway provider:
   per endpoint, tools plus streaming per upstream family, Responses stateless
   reasoning continuity, discovery and pagination shape, error and edge shapes).
 - Define an **outcome matrix** up front, so each probe failure maps to a
-  narrower ship (e.g. excluding that family from discovery) instead of
-  blocking. Families whose probes never ran ship excluded with a reason;
-  widening later is additive.
+  narrower ship (e.g. excluding that family from discovery) instead of blocking.
+  Families whose probes never ran ship excluded with a reason; widening later is
+  additive.
 - Pin fixes with **repro-first tests** that fail on the unfixed code.
 
 ## 6. Map the auth session
@@ -210,9 +212,8 @@ credentials, and `copilot`, which is reached only through vscode.lm.
    provider ID defaults to the provider ID. Set `authProviderId` only when
    another extension already registers that ID.
 2. Make sure an auth provider is registered under that ID. Unless Positron's
-   auth extension registers it, declare it under
-   `contributes.authentication` in Posit Assistant's
-   `packages/positron/package.json`.
+   auth extension registers it, declare it under `contributes.authentication` in
+   Posit Assistant's `packages/positron/package.json`.
 3. Only for a new `credentialType`, add a branch to `shapeCredentials` in
    `ai-credentials/src/types/credential-shaping.ts`. The Positron backend
    (`createPositronBackend`) reads any mapping without per-provider code.
@@ -223,8 +224,8 @@ A local endpoint provider instead goes in `LOCAL_PROVIDER_IDS` in
 ## 7. Forward custom headers
 
 Every new provider must forward `customHeaders`, which every non-OAuth
-credential variant carries, from its client factory **and every discovery
-request**. That also delivers the host's
+credential variant carries, from its client factory
+**and every discovery request**. That also delivers the host's
 [default product User-Agent](architecture.md#default-product-user-agent), which
 the registry adds to the credentials. Precedence and filtering are in
 [Custom headers](architecture.md#custom-headers). Use the path that matches the
