@@ -369,8 +369,8 @@ function renderToolLoads(
 	liveTools: Record<string, AiToolWithJsonSchema>,
 ): RenderedToolLoads {
 	const references = new Map<string, string[]>();
-	const definitions: ToolLoadDefinition[] = [];
-	const names = new Set<string>();
+	// Each loaded definition by name, in first-load order.
+	const definitions = new Map<string, ToolLoadDefinition>();
 	for (const load of toolLoads) {
 		if (references.has(load.toolCallId)) {
 			throw new Error(`toolLoads lists tool result "${load.toolCallId}" more than once`);
@@ -379,11 +379,10 @@ function renderToolLoads(
 			throw new Error(`toolLoads lists tool result "${load.toolCallId}" with no tools`);
 		}
 		for (const definition of load.tools) {
-			if (names.has(definition.name)) {
+			if (definitions.has(definition.name)) {
 				throw new Error(`toolLoads loads "${definition.name}" more than once`);
 			}
-			names.add(definition.name);
-			definitions.push(definition);
+			definitions.set(definition.name, definition);
 		}
 		references.set(
 			load.toolCallId,
@@ -429,7 +428,7 @@ function renderToolLoads(
 	}
 
 	const tools: Record<string, AiToolWithJsonSchema> = {};
-	for (const definition of definitions) {
+	for (const definition of definitions.values()) {
 		const live = Object.hasOwn(liveTools, definition.name) ? liveTools[definition.name] : undefined;
 		if (live !== undefined) {
 			rejectUnsupportedFields("toolLoads", definition.name, live);
@@ -437,9 +436,11 @@ function renderToolLoads(
 		defineDeferred(tools, definition, live?.inputSchema.validate);
 	}
 	return {
-		names: definitions.map((definition) => definition.name),
+		names: [...definitions.keys()],
 		tools,
-		eagerTools: Object.fromEntries(Object.entries(liveTools).filter(([name]) => !names.has(name))),
+		eagerTools: Object.fromEntries(
+			Object.entries(liveTools).filter(([name]) => !definitions.has(name)),
+		),
 		messages: projected,
 	};
 }
