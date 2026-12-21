@@ -157,12 +157,19 @@ describe("inferModelCapabilities", () => {
 		expect(caps.operational.maxOutputTokens).toBe(16_384);
 	});
 
-	it("maps the deepseek table, treating the input limit as the window", () => {
-		const caps = inferModelCapabilities("deepseek", "deepseek-chat");
+	it("uses the DeepSeek input limit as the window even for unknown models", () => {
+		const caps = inferModelCapabilities("deepseek", "deepseek-unknown");
 		expect(caps.maxInputTokens).toBe(1_000_000);
 		expect(caps.maxContextLength).toBe(1_000_000);
 		expect(caps.supportsTools).toBe(true);
-		expect(caps.supportsImages).toBe(false);
+		expect(caps.supportsImages).toBe(true);
+	});
+
+	it("resolves legacy DeepSeek Flash aliases to the current model", () => {
+		const flash = inferModelCapabilities("deepseek", "deepseek-flash");
+		for (const alias of ["deepseek-v4-flash", "deepseek-v4-flash-vision-exp"]) {
+			expect(inferModelCapabilities("deepseek", alias)).toEqual(flash);
+		}
 	});
 
 	it("resolves snowflake claude ids to the anthropic-messages protocol", () => {
@@ -225,7 +232,7 @@ describe("inferModelCapabilities", () => {
 			["anthropic", "claude-opus-4-8"],
 			["openai", "gpt-4o"],
 			["gemini", "gemini-2.5-pro"],
-			["deepseek", "deepseek-chat"],
+			["deepseek", "deepseek-v4-pro"],
 			["snowflake-cortex", "claude-sonnet-4-5"],
 			["snowflake-cortex", "openai-gpt-5.2"],
 			["google-vertex", "gemini-2.5-pro"],
