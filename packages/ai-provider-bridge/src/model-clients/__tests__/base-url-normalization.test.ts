@@ -55,6 +55,12 @@ interface ClientCase {
 	model: string;
 	/** The mocked SDK factory that receives the resolved `baseURL`. */
 	factory: ReturnType<typeof vi.fn>;
+	/**
+	 * `baseURL` sent when none is configured. Undefined leaves the SDK its default, which
+	 * may come from the environment; Anthropic's routes are classified by the host, so its
+	 * client names its own API instead.
+	 */
+	unconfigured: string | undefined;
 }
 
 const CLIENT_CASES: readonly (ClientCase & { name: string })[] = [
@@ -65,6 +71,7 @@ const CLIENT_CASES: readonly (ClientCase & { name: string })[] = [
 		construct: (baseUrl) => new AnthropicClient({ apiKey: "sk-test" }, baseUrl),
 		model: "claude-opus-4-8",
 		factory: createAnthropic,
+		unconfigured: "https://api.anthropic.com/v1",
 	},
 	{
 		name: "OpenAI",
@@ -78,6 +85,7 @@ const CLIENT_CASES: readonly (ClientCase & { name: string })[] = [
 			}),
 		model: "gpt-5.4",
 		factory: createOpenAI,
+		unconfigured: undefined,
 	},
 	{
 		name: "Gemini",
@@ -86,6 +94,7 @@ const CLIENT_CASES: readonly (ClientCase & { name: string })[] = [
 		construct: (baseUrl) => new GeminiClient("sk-test", baseUrl),
 		model: "gemini-2.5-pro",
 		factory: createGoogle,
+		unconfigured: undefined,
 	},
 ];
 
@@ -131,9 +140,9 @@ const BASE_URL_PASS_THROUGH_CASES: readonly BaseUrlPassThroughCase[] = [
 		expectedBaseUrl: () => "https://my-proxy.example/gateway/",
 	},
 	{
-		name: "omits baseURL entirely when none is configured (SDK keeps its default)",
+		name: "sends the client's own default when none is configured",
 		construct: (client) => client.construct(),
-		expectedBaseUrl: () => undefined,
+		expectedBaseUrl: (client) => client.unconfigured,
 	},
 ];
 

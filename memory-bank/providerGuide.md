@@ -42,7 +42,10 @@ works:
 - act only on the capability params the host passes (`supportsImages`,
   `usesExplicitPromptCaching`, …).
 
-A new client on a Claude route must also follow the [tool ledger contract](architecture.md#tool-set-changes-on-claude-routes-toolledger) for `toolLedger`.
+On a Claude route, use `projectAnthropicTools()` before subscribing to
+cancellation. It enforces the [tool ledger contract](architecture.md#tool-set-changes-on-claude-routes-toolledger)
+and the [deferred tools contract](architecture.md#deferred-tools-on-claude-routes-deferred),
+including the requirement that `deferred` arrive with `toolLedger`.
 
 ## 3. Add capability helpers (optional)
 

@@ -45,6 +45,7 @@ export type {
 // ModelClient interface and shared params type
 export type {
 	ChatRequestMetadata,
+	DeferredToolDefinition,
 	ModelClient,
 	ModelClientChatParams,
 	ToolLedger,

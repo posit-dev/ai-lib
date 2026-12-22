@@ -13,18 +13,23 @@
  * mid-conversation system message carrying `tool_addition`/`tool_removal`
  * references at its original position, so a tool change doesn't alter what
  * an earlier request sent.
+ *
+ * It also renders `deferred`: these tools are declared with `defer_loading`
+ * after the ledger's declarations. A load replaces a tool result with
+ * `tool_reference` blocks. Declaring loadable tools up front lets the first
+ * load reuse the cached prefix.
  */
 
 import type { AnthropicProvider } from "@ai-sdk/anthropic";
 import type * as ai from "ai";
-import { jsonSchema, type ModelMessage } from "ai";
+import { jsonSchema, type ModelMessage, type ToolResultPart } from "ai";
 
 import type { AiToolWithJsonSchema } from "../types";
 import type {
+	DeferredToolDefinition,
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerChange,
-	ToolLedgerDeclaration,
 	ToolLedgerDefinition,
 } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
@@ -188,27 +193,32 @@ function* toolParts(message: ModelMessage) {
  * included — is rejected whenever hosted search appears anywhere in the request
  * or ledger.
  *
- * Without a ledger, returns the request's own values, declaring `web_search`
- * when `webSearchEnabled` is true. With one, returns every declared tool in its
- * declared wording (additions with `deferLoading`), validated by the live tool
- * of the same name, plus `web_search` iff `ledger.webSearchBaseline`; the wire
- * order (baseline names, then hosted names, then additions); and the messages
- * with each change inserted as a system message carrying reference
- * `tool_addition`/`tool_removal` blocks and inline `tool_addition` definitions.
+ * Without a ledger, returns the request's own values, declaring
+ * `web_search` when `webSearchEnabled` is true. With a ledger, returns every
+ * declared tool in its declared wording (additions with `deferLoading`),
+ * validated by the live tool of the same name, plus `web_search` iff
+ * `ledger.webSearchBaseline`; the wire order (baseline names, then hosted
+ * names, then additions); and the messages with each change inserted as a
+ * system message carrying reference `tool_addition`/`tool_removal` blocks and
+ * inline `tool_addition` definitions. `deferred` declarations follow in the
+ * given order, and each loading tool result becomes its references.
  *
  * Throws when the ledger contradicts `tools` or `webSearchEnabled`, a change
- * can't be placed, hosted search is used on a route without it, or a hosted
- * name collides.
+ * can't be placed, hosted search is used on a route without it, a hosted
+ * name collides, or `deferred` violates its contract.
  */
 export function projectAnthropicTools(
 	params: Pick<
 		ModelClientChatParams,
-		"tools" | "messages" | "toolLedger" | "allowSystemInMessages" | "webSearchEnabled"
+		"tools" | "messages" | "toolLedger" | "deferred" | "allowSystemInMessages" | "webSearchEnabled"
 	>,
 	hostedTools: AnthropicHostedTools,
 ): AnthropicToolProjection {
 	const ledger = params.toolLedger;
 	if (ledger === undefined) {
+		if (params.deferred !== undefined) {
+			throw new Error("deferred requires a toolLedger");
+		}
 		const baselineHostedTools: Record<string, ai.Tool> =
 			params.webSearchEnabled && hostedTools.webSearch !== undefined
 				? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
@@ -220,13 +230,22 @@ export function projectAnthropicTools(
 			allowSystemInMessages: params.allowSystemInMessages,
 		};
 	}
-	const activeTools = params.tools ?? {};
-	const webSearchEnabled = Boolean(params.webSearchEnabled);
-	validateLedger(ledger, activeTools, webSearchEnabled, hostedTools);
+	const liveTools = params.tools ?? {};
+	const deferred = params.deferred && renderDeferred(params.deferred, params.messages, liveTools);
+	// Loaded tools are callable but not the ledger's to track.
+	const activeTools = deferred?.eagerTools ?? liveTools;
+	validateLedger(
+		ledger,
+		activeTools,
+		deferred?.names,
+		Boolean(params.webSearchEnabled),
+		hostedTools,
+	);
 	const changes = ledger.changes.filter(
 		(c) => c.add.length > 0 || c.remove.length > 0 || c.define.length > 0,
 	);
-	if (!canPlaceToolChanges(params.messages, changes)) {
+	const requestMessages = deferred?.messages ?? params.messages;
+	if (!canPlaceToolChanges(requestMessages, changes)) {
 		throw new Error(
 			"toolLedger has a change that can't be placed on the Anthropic wire " +
 				"(check canPlaceToolChanges before sending)",
@@ -235,15 +254,17 @@ export function projectAnthropicTools(
 
 	// Own-property lookups and `fromEntries`, so names like `constructor` or
 	// `__proto__` stay ordinary keys.
-	const tools: Record<string, AiToolWithJsonSchema> = Object.fromEntries(
-		ledger.declared.map((declaration) => [
+	const tools: Record<string, AiToolWithJsonSchema> = Object.fromEntries([
+		...ledger.declared.map((declaration) => [
 			declaration.name,
-			wireTool(
+			wireDeclaration(
 				declaration,
 				Object.hasOwn(activeTools, declaration.name) ? activeTools[declaration.name] : undefined,
+				!declaration.baseline,
 			),
 		]),
-	);
+		...(deferred?.tools ?? []),
+	]);
 	const baselineHostedTools: Record<string, ai.Tool> =
 		ledger.webSearchBaseline && hostedTools.webSearch !== undefined
 			? { [WEB_SEARCH_TOOL_NAME]: hostedTools.webSearch() }
@@ -252,20 +273,20 @@ export function projectAnthropicTools(
 	const additionNames = ledger.declared.filter((d) => !d.baseline).map((d) => d.name);
 
 	const messages: ModelMessage[] = [];
-	for (let index = 0; index <= params.messages.length; index++) {
+	for (let index = 0; index <= requestMessages.length; index++) {
 		for (const change of changes) {
 			if (change.messageIndex === index) {
 				messages.push(toolChangeMessage(change, hostedTools));
 			}
 		}
-		const message = params.messages[index];
+		const message = requestMessages[index];
 		if (message !== undefined) {
 			messages.push(message);
 		}
 	}
 
 	const projectedTools = withHostedTools(
-		ledger.declared.length > 0 ? tools : undefined,
+		Object.keys(tools).length > 0 ? tools : undefined,
 		baselineHostedTools,
 	);
 	// The SDK rejects system messages in `messages` unless allowed. Allow the
@@ -276,12 +297,139 @@ export function projectAnthropicTools(
 		tools: projectedTools,
 		toolOrder:
 			projectedTools !== undefined
-				? [...baselineNames, ...Object.keys(baselineHostedTools), ...additionNames]
+				? [
+						...baselineNames,
+						...Object.keys(baselineHostedTools),
+						...additionNames,
+						...(deferred?.names ?? []),
+					]
 				: undefined,
 		messages,
 		allowSystemInMessages:
 			changes.length > 0 && !callerSendsSystem ? true : params.allowSystemInMessages,
 	};
+}
+
+/**
+ * Declare each deferred tool in wire order, keeping the live validator for
+ * callable tools, and replace each loading result with its tool references.
+ */
+function renderDeferred(
+	deferred: NonNullable<ModelClientChatParams["deferred"]>,
+	messages: ModelMessage[],
+	liveTools: Record<string, AiToolWithJsonSchema>,
+) {
+	const names = new Set<string>();
+	for (const { name } of deferred.definitions) {
+		if (names.has(name)) {
+			throw new Error(`deferred.definitions lists "${name}" more than once`);
+		}
+		names.add(name);
+	}
+	const references = new Map<string, { names: readonly string[]; count: number }>();
+	const loaded = new Set<string>();
+	for (const load of deferred.loads) {
+		if (references.has(load.toolCallId)) {
+			throw new Error(`deferred.loads lists tool result "${load.toolCallId}" more than once`);
+		}
+		if (load.names.length === 0) {
+			throw new Error(`deferred.loads lists tool result "${load.toolCallId}" with no tools`);
+		}
+		for (const name of load.names) {
+			if (!names.has(name)) {
+				throw new Error(`deferred.loads loads "${name}", which deferred.definitions does not list`);
+			}
+			if (loaded.has(name)) {
+				throw new Error(`deferred.loads loads "${name}" more than once`);
+			}
+			loaded.add(name);
+		}
+		references.set(load.toolCallId, { names: load.names, count: 0 });
+	}
+
+	const tools = deferred.definitions.map((definition): [string, AiToolWithJsonSchema] => {
+		const { name } = definition;
+		const live = Object.hasOwn(liveTools, name) ? liveTools[name] : undefined;
+		if (live !== undefined) {
+			if (!loaded.has(name)) {
+				throw new Error(`deferred tool "${name}" is callable but isn't loaded`);
+			}
+			rejectUnsupportedFields("deferred", name, live);
+		}
+		return [name, wireDeclaration(definition, live, true)];
+	});
+
+	const projectMessage = (message: ModelMessage): ModelMessage => {
+		if (message.role === "assistant" && typeof message.content !== "string") {
+			for (const part of message.content) {
+				if (part.type === "tool-result" && references.has(part.toolCallId)) {
+					throw new Error(
+						`deferred.loads names tool result "${part.toolCallId}", which a provider-executed ` +
+							"tool result also uses",
+					);
+				}
+			}
+		}
+		if (message.role !== "tool") {
+			return message;
+		}
+		let changed = false;
+		const content = message.content.map((part) => {
+			const reference = part.type === "tool-result" ? references.get(part.toolCallId) : undefined;
+			if (part.type !== "tool-result" || reference === undefined) {
+				return part;
+			}
+			reference.count++;
+			changed = true;
+			return { ...part, output: withToolReferences(part.toolCallId, part.output, reference.names) };
+		});
+		return changed ? { ...message, content } : message;
+	};
+	const projected = references.size > 0 ? messages.map(projectMessage) : messages;
+	for (const [toolCallId, { count }] of references) {
+		if (count !== 1) {
+			throw new Error(
+				`deferred.loads names tool result "${toolCallId}", which matches ${count} tool results ` +
+					"instead of exactly one",
+			);
+		}
+	}
+
+	return {
+		names,
+		tools,
+		eagerTools: Object.fromEntries(Object.entries(liveTools).filter(([name]) => !loaded.has(name))),
+		messages: projected,
+	};
+}
+
+/**
+ * One `tool_reference` per name, in place of the loading result's `output`.
+ * Claude rejects a `tool_result` that mixes references with other content, so
+ * the output isn't sent; an error or a denial loaded nothing, so it is
+ * rejected.
+ */
+function withToolReferences(
+	toolCallId: string,
+	output: ToolResultPart["output"],
+	toolNames: readonly string[],
+): ToolResultPart["output"] {
+	switch (output.type) {
+		case "text":
+		case "json":
+		case "content":
+			return {
+				type: "content",
+				value: toolNames.map((toolName) => ({
+					type: "custom",
+					providerOptions: { anthropic: { type: "tool-reference", toolName } },
+				})),
+			};
+		default:
+			throw new Error(
+				`deferred.loads names tool result "${toolCallId}", whose output is ${output.type}, not a load`,
+			);
+	}
 }
 
 /** `tools` with `hostedTools` merged in, or `tools` itself when there are none. */
@@ -292,15 +440,19 @@ function withHostedTools(
 	return Object.keys(hostedTools).length > 0 ? mergeProviderTools(tools, hostedTools) : tools;
 }
 
-/** The declared wording, validated by the live tool, or not at all once withdrawn. */
-function wireTool(
-	declaration: ToolLedgerDeclaration,
+/**
+ * A Claude function declaration in the declared wording, validated by the live
+ * tool, or not at all without one. `deferred` sets `deferLoading`.
+ */
+function wireDeclaration(
+	declaration: Pick<DeferredToolDefinition, "description" | "inputSchema">,
 	live: AiToolWithJsonSchema | undefined,
+	deferred: boolean,
 ): AiToolWithJsonSchema {
 	return {
 		description: declaration.description,
 		inputSchema: jsonSchema(declaration.inputSchema, { validate: live?.inputSchema.validate }),
-		...(!declaration.baseline && { providerOptions: { anthropic: { deferLoading: true } } }),
+		...(deferred && { providerOptions: { anthropic: { deferLoading: true } } }),
 	};
 }
 
@@ -405,8 +557,12 @@ function toolChangeMessage(
  */
 const LEDGERED_TOOL_FIELDS = new Set(["description", "inputSchema"]);
 
-function unsupportedFields(tool: AiToolWithJsonSchema): string[] {
-	return Object.entries(tool)
+function rejectUnsupportedFields(
+	source: "toolLedger" | "deferred",
+	name: string,
+	tool: AiToolWithJsonSchema,
+): void {
+	const unsupported = Object.entries(tool)
 		.filter(
 			([field, value]) =>
 				value !== undefined &&
@@ -414,6 +570,12 @@ function unsupportedFields(tool: AiToolWithJsonSchema): string[] {
 				!(field === "type" && value === "function"),
 		)
 		.map(([field]) => field);
+	if (unsupported.length > 0) {
+		throw new Error(
+			`${source} can't render "${name}", which has ${unsupported.join(", ")}: ` +
+				"a tool sent with a ledger or loaded carries only a description and an input schema",
+		);
+	}
 }
 
 /**
@@ -425,22 +587,20 @@ function unsupportedFields(tool: AiToolWithJsonSchema): string[] {
 function validateLedger(
 	ledger: ToolLedger,
 	activeTools: Record<string, AiToolWithJsonSchema>,
+	deferredNames: ReadonlySet<string> | undefined,
 	webSearchEnabled: boolean,
 	hostedTools: AnthropicHostedTools,
 ): void {
 	for (const [name, tool] of Object.entries(activeTools)) {
-		const unsupported = unsupportedFields(tool);
-		if (unsupported.length > 0) {
-			throw new Error(
-				`toolLedger can't render "${name}", which has ${unsupported.join(", ")}: ` +
-					"a tool sent with a ledger carries only a description and an input schema",
-			);
-		}
+		rejectUnsupportedFields("toolLedger", name, tool);
 	}
 	const declared = new Set<string>();
 	for (const { name } of ledger.declared) {
 		if (declared.has(name)) {
 			throw new Error(`toolLedger declares "${name}" more than once`);
+		}
+		if (deferredNames?.has(name)) {
+			throw new Error(`deferred.definitions lists "${name}", which the toolLedger declares`);
 		}
 		declared.add(name);
 	}
@@ -458,9 +618,12 @@ function validateLedger(
 			));
 	const webSearchUsed = webSearchInLedger || webSearchEnabled;
 
-	if (webSearchUsed && declared.has(WEB_SEARCH_TOOL_NAME)) {
+	if (
+		webSearchUsed &&
+		(declared.has(WEB_SEARCH_TOOL_NAME) || deferredNames?.has(WEB_SEARCH_TOOL_NAME))
+	) {
 		throw new Error(
-			`Cannot attach provider tool "${WEB_SEARCH_TOOL_NAME}": the toolLedger already declares ` +
+			`Cannot attach provider tool "${WEB_SEARCH_TOOL_NAME}": the toolLedger or deferred.definitions already declares ` +
 				`a local tool named "${WEB_SEARCH_TOOL_NAME}". Rename the local tool or disable the provider tool.`,
 		);
 	}

@@ -89,6 +89,13 @@ export interface ToolLedger {
 	changes: readonly ToolLedgerChange[];
 }
 
+/** A deferred tool's definition, in the wording to declare it with. */
+export interface DeferredToolDefinition {
+	name: string;
+	description: string;
+	inputSchema: JSONSchema7;
+}
+
 /**
  * Parameters for a chat request. Shared across all ModelClient implementations
  * so the contract is defined in one place.
@@ -106,12 +113,30 @@ export interface ModelClientChatParams {
 	tools?: Record<string, AiToolWithJsonSchema>;
 	/**
 	 * Declarations and changes behind `tools`, for routes that render tool-set
-	 * changes in place (Claude routes). Its active set must equal `tools`, and
-	 * each `tools` entry may carry only a description and an input schema
-	 * (Claude routes reject anything else, such as `execute`). Other routes
-	 * ignore it.
+	 * changes in place (Claude routes). Its active set must equal `tools` less
+	 * the names in `deferred.loads`. Each `tools` entry may carry only a
+	 * description, an input schema and `type: "function"` (Claude routes
+	 * reject anything else, such as `execute`). Other routes ignore it.
 	 */
 	toolLedger?: ToolLedger;
+	/**
+	 * Deferred declarations and the tool results that load them. Claude routes
+	 * require `toolLedger` and append these declarations to the ledger's, with
+	 * no shared names. `tools` stays the full callable set: a deferred tool in
+	 * `tools` must be loaded, but a loaded tool can be unavailable. Other routes
+	 * ignore this field.
+	 */
+	deferred?: {
+		/** Every deferred declaration, once, in wire order: loaded in first-load order, then the rest by name. */
+		definitions: readonly DeferredToolDefinition[];
+		/**
+		 * Each entry replaces one successful client tool result's output with
+		 * references to its names, in order. Each name must be defined and loaded
+		 * only once. Omit loads with no names; put nothing the model needs in a
+		 * replaced result's output.
+		 */
+		loads: readonly { toolCallId: string; names: readonly string[] }[];
+	};
 	/** Cancellation token. */
 	cancellationToken: CancellationToken;
 	/** Thinking/reasoning effort level. */
