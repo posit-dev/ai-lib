@@ -9,12 +9,12 @@ import {
 	getGeminiInteractionsProfile,
 	hasGeminiInteractionsProfile,
 	isGeminiApiChatModel,
-} from "../model-capabilities/gemini-interactions";
+} from "../model-capabilities/gemini-interactions.js";
 import {
 	buildInteractionsOptions,
 	extractPreviousInteractionId,
 	filterUnsignedReasoning,
-} from "../model-clients/GeminiClient";
+} from "../model-clients/GeminiClient.js";
 
 // ---------------------------------------------------------------------------
 // Eligibility

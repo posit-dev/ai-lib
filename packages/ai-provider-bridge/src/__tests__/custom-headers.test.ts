@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { additiveHeaderRecord, additiveHeaders } from "../custom-headers";
+import { additiveHeaderRecord, additiveHeaders } from "../custom-headers.js";
 
 const PRODUCT_USER_AGENT = "PositAssistant/1.0 posit_test";
 const SDK_USER_AGENT = "ai-sdk/openai/3.0 runtime/node.js/v22";

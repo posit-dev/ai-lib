@@ -4,13 +4,16 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../../types";
+import type { ApiKeyCredentials, Logger, ModelInfo } from "../../types.js";
 import type {
 	CachedModelFetcherFetchFreshConfig,
 	CachedModelFetcherRequestConfig,
-} from "../cached-model-fetcher";
-import { createCachedModelFetcher, DEFAULT_DISCOVERY_DEADLINE_MS } from "../cached-model-fetcher";
-import { InFlightRequestCoalescer } from "../request-coalescer";
+} from "../cached-model-fetcher.js";
+import {
+	createCachedModelFetcher,
+	DEFAULT_DISCOVERY_DEADLINE_MS,
+} from "../cached-model-fetcher.js";
+import { InFlightRequestCoalescer } from "../request-coalescer.js";
 
 const logger: Logger = {
 	info: vi.fn(),

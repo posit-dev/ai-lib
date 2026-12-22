@@ -14,8 +14,8 @@ import { randomUUID } from "crypto";
 import type { LanguageModelUsage, TextStreamPart } from "ai";
 import { APICallError, RetryError } from "ai";
 
-import type { StepLogger } from "../StepLogger";
-import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart } from "../types";
+import type { StepLogger } from "../StepLogger.js";
+import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart } from "../types.js";
 
 /** Cap the response body excerpt included in synthesized error messages. */
 const MAX_ERROR_BODY_CHARS = 500;

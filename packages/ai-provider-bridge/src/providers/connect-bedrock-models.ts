@@ -10,9 +10,9 @@ import {
 	type ListInferenceProfilesResponse,
 } from "@aws-sdk/client-bedrock";
 
-import { safeSdkCustomHeaders, userAgentHeaderValue } from "../custom-headers";
-import type { Logger } from "../types";
-import { listInferenceProfileIds } from "./bedrock-inference-profiles";
+import { safeSdkCustomHeaders, userAgentHeaderValue } from "../custom-headers.js";
+import type { Logger } from "../types.js";
+import { listInferenceProfileIds } from "./bedrock-inference-profiles.js";
 
 type SendOptions = { abortSignal?: AbortSignal };
 

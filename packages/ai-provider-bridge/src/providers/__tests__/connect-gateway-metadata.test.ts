@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
 	combineGatewayMetadataHeaders,
 	isSafeGatewayMetadataHeader,
-} from "../connect-gateway-metadata";
+} from "../connect-gateway-metadata.js";
 
 describe("combineGatewayMetadataHeaders", () => {
 	it("passes configured and Workbench values through without inspecting keys", () => {

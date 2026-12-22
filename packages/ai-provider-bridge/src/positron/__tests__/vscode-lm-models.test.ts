@@ -4,9 +4,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("vscode", () => import("./vscode-mock"));
+vi.mock("vscode", () => import("./vscode-mock.js"));
 
-import { toProviderId } from "../vscode-lm-models";
+import { toProviderId } from "../vscode-lm-models.js";
 
 describe("toProviderId", () => {
 	it("resolves a legacy Positron auth id", () => {

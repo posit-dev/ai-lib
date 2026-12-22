@@ -14,13 +14,13 @@ import {
 	getGeminiInteractionsProfile,
 	hasGeminiInteractionsProfile,
 	isGeminiApiChatModel,
-} from "../model-capabilities/gemini-interactions";
-import { GeminiClient } from "../model-clients/GeminiClient";
-import type { Logger, ModelInfo } from "../types";
-import type { ApiKeyCredentials } from "../types";
-import { normalizeProviderBaseUrl } from "../utils";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+} from "../model-capabilities/gemini-interactions.js";
+import { GeminiClient } from "../model-clients/GeminiClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { ApiKeyCredentials } from "../types.js";
+import { normalizeProviderBaseUrl } from "../utils.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 // Static fallback models — only Interactions-eligible models.
 const GEMINI_FALLBACK_ROWS = [

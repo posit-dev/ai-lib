@@ -16,17 +16,17 @@ const mocks = vi.hoisted(() => ({
 	registerFoundryProvider: vi.fn(),
 }));
 
-vi.mock("../providers/google-vertex-provider", () => ({
+vi.mock("../providers/google-vertex-provider.js", () => ({
 	registerGoogleVertexProvider: mocks.registerGoogleVertexProvider,
 }));
 
-vi.mock("../providers/foundry-provider", () => ({
+vi.mock("../providers/foundry-provider.js", () => ({
 	registerFoundryProvider: mocks.registerFoundryProvider,
 }));
 
-import { ProviderRegistry } from "../providers/ProviderRegistry";
-import { registerAllProviders } from "../register-all-providers";
-import type { Logger } from "../types";
+import { ProviderRegistry } from "../providers/ProviderRegistry.js";
+import { registerAllProviders } from "../register-all-providers.js";
+import type { Logger } from "../types.js";
 
 function logger(): Logger {
 	return {

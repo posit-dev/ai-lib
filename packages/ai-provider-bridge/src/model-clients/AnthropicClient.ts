@@ -10,19 +10,19 @@
 
 import { createAnthropic } from "@ai-sdk/anthropic";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import { streamTextAnthropicWire } from "../tool-call-ids";
-import type { LMStreamPart, Logger } from "../types";
-import { anthropicRequestOptions } from "../utils";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import { streamTextAnthropicWire } from "../tool-call-ids.js";
+import type { LMStreamPart, Logger } from "../types.js";
+import { anthropicRequestOptions } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
-} from "./ai-sdk-helpers";
-import { anthropicHostedWebSearch, projectAnthropicTools } from "./anthropic-tool-projection";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import { anthropicHostedWebSearch, projectAnthropicTools } from "./anthropic-tool-projection.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /**
  * Non-empty sentinel passed to the AI SDK for anonymous (auth-less custom

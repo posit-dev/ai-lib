@@ -4,9 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken, Protocol } from "../../types";
-import { OpenAIClient } from "../OpenAIClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken, Protocol } from "../../types.js";
+import { OpenAIClient } from "../OpenAIClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

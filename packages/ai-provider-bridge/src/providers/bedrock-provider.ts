@@ -15,22 +15,22 @@ import {
 	supportsBedrockConverseTools,
 } from "ai-config";
 
-import { classifyAwsCredentialFailure } from "../aws-credential-failure";
-import { createAwsCredentialProvider } from "../aws-credentials";
-import { userAgentHeaderValue } from "../custom-headers";
-import { BedrockClient } from "../model-clients/BedrockClient";
-import type { AwsCredentials, Logger, ModelInfo, ProviderCredentials } from "../types";
-import { NOTIFICATION_ACTIONS } from "../types";
-import { listInferenceProfileIds } from "./bedrock-inference-profiles";
-import { listMantleModels } from "./bedrock-mantle-models";
+import { classifyAwsCredentialFailure } from "../aws-credential-failure.js";
+import { createAwsCredentialProvider } from "../aws-credentials.js";
+import { userAgentHeaderValue } from "../custom-headers.js";
+import { BedrockClient } from "../model-clients/BedrockClient.js";
+import type { AwsCredentials, Logger, ModelInfo, ProviderCredentials } from "../types.js";
+import { NOTIFICATION_ACTIONS } from "../types.js";
+import { listInferenceProfileIds } from "./bedrock-inference-profiles.js";
+import { listMantleModels } from "./bedrock-mantle-models.js";
 import {
 	refuseConfiguredEndpointUnderFips,
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints,
 	type BedrockTransport,
-} from "./bedrock-transport";
-import { getOpenAIModelName } from "./openai-model-names";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+} from "./bedrock-transport.js";
+import { getOpenAIModelName } from "./openai-model-names.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 const BEDROCK_PROVIDER_ID = "bedrock";
 const BEDROCK_AUTH_METHOD_ID = "aws-credentials";

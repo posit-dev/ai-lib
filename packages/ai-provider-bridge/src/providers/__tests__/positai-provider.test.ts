@@ -4,9 +4,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import type { Logger, ProviderCredentials } from "../../types";
-import { registerPositAiProvider } from "../positai-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { Logger, ProviderCredentials } from "../../types.js";
+import { registerPositAiProvider } from "../positai-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 function createMockLogger(): Logger {
 	return {

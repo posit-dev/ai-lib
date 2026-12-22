@@ -11,7 +11,7 @@ import {
 	type LoadedConfigSelectors,
 } from "@smithy/core/config";
 
-import type { Logger } from "../types";
+import type { Logger } from "../types.js";
 
 export interface BedrockTransport {
 	useFipsEndpoint: boolean;

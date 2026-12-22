@@ -21,7 +21,7 @@ import { createGoogle } from "@ai-sdk/google";
 import { jsonSchema, streamText, tool } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
 
 interface CapturedBody {
 	tools?: Array<Record<string, unknown>>;

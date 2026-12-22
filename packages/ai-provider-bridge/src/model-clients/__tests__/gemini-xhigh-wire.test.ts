@@ -15,9 +15,9 @@ import { streamText, type LanguageModel } from "ai";
 import { getGeminiGenerateContentProfile } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { buildInteractionsOptions } from "../GeminiClient";
-import { buildGenerateContentOptions } from "../GeminiGenerateContentClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { buildInteractionsOptions } from "../GeminiClient.js";
+import { buildGenerateContentOptions } from "../GeminiGenerateContentClient.js";
 
 const MODEL_ID = "gemini-4-neon";
 

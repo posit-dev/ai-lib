@@ -6,9 +6,9 @@ import type { ModelMessage } from "ai";
 import { jsonSchema } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { AiToolWithJsonSchema, CancellationToken } from "../../types";
-import { OpenAIClient } from "../OpenAIClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { AiToolWithJsonSchema, CancellationToken } from "../../types.js";
+import { OpenAIClient } from "../OpenAIClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

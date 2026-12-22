@@ -4,11 +4,11 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Logger, ModelClient, ModelInfo, ProviderCredentials } from "../../types";
-import { registerAnthropicProvider } from "../anthropic-provider";
-import { registerGeminiProvider } from "../gemini-provider";
-import { registerOpenAICompatibleProvider } from "../openai-compatible-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { Logger, ModelClient, ModelInfo, ProviderCredentials } from "../../types.js";
+import { registerAnthropicProvider } from "../anthropic-provider.js";
+import { registerGeminiProvider } from "../gemini-provider.js";
+import { registerOpenAICompatibleProvider } from "../openai-compatible-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

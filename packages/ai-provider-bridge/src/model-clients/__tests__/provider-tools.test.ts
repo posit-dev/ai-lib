@@ -6,8 +6,8 @@ import type * as ai from "ai";
 import { jsonSchema } from "ai";
 import { describe, expect, it } from "vitest";
 
-import type { AiToolWithJsonSchema } from "../../types";
-import { mergeOpenAIWebSearchTool, mergeProviderTools } from "../provider-tools";
+import type { AiToolWithJsonSchema } from "../../types.js";
+import { mergeOpenAIWebSearchTool, mergeProviderTools } from "../provider-tools.js";
 
 function localTool(): AiToolWithJsonSchema {
 	return { inputSchema: jsonSchema({ type: "object", properties: {} }) };

@@ -6,7 +6,7 @@
  * Minimal vscode module stub for testing the positron layer.
  *
  * Register in a test file with:
- *   vi.mock("vscode", () => import("./vscode-mock"));
+ *   vi.mock("vscode", () => import("./vscode-mock.js"));
  *
  * Only the runtime values (classes/enums) used by VscodeLmClient,
  * message-formats, and token-estimation are stubbed; pure types need no

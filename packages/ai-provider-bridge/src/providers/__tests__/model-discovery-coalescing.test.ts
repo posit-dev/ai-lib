@@ -17,25 +17,28 @@
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Logger, ModelInfo, ProviderCredentials } from "../../types";
-import { registerAnthropicProvider, registerCustomAnthropicProvider } from "../anthropic-provider";
-import { createCachedModelFetcher } from "../cached-model-fetcher";
-import { registerDeepSeekProvider, registerCustomDeepSeekProvider } from "../deepseek-provider";
-import { registerGeminiProvider, registerCustomGeminiProvider } from "../gemini-provider";
-import { registerLMStudioProvider, registerCustomLMStudioProvider } from "../lmstudio-provider";
-import { registerOllamaProvider, registerCustomOllamaProvider } from "../ollama-provider";
+import type { Logger, ModelInfo, ProviderCredentials } from "../../types.js";
+import {
+	registerAnthropicProvider,
+	registerCustomAnthropicProvider,
+} from "../anthropic-provider.js";
+import { createCachedModelFetcher } from "../cached-model-fetcher.js";
+import { registerDeepSeekProvider, registerCustomDeepSeekProvider } from "../deepseek-provider.js";
+import { registerGeminiProvider, registerCustomGeminiProvider } from "../gemini-provider.js";
+import { registerLMStudioProvider, registerCustomLMStudioProvider } from "../lmstudio-provider.js";
+import { registerOllamaProvider, registerCustomOllamaProvider } from "../ollama-provider.js";
 import {
 	registerOpenAICompatibleProvider,
 	registerCustomOpenAICompatibleProvider,
-} from "../openai-compatible-provider";
-import { registerOpenAIProvider, registerCustomOpenAIProvider } from "../openai-provider";
+} from "../openai-compatible-provider.js";
+import { registerOpenAIProvider, registerCustomOpenAIProvider } from "../openai-provider.js";
 import {
 	registerOpenRouterProvider,
 	registerCustomOpenRouterProvider,
-} from "../openrouter-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
-import type { ModelRequestIdentity } from "../request-coalescer";
-import { fingerprintHeaders } from "../request-coalescer";
+} from "../openrouter-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
+import type { ModelRequestIdentity } from "../request-coalescer.js";
+import { fingerprintHeaders } from "../request-coalescer.js";
 
 const logger: Logger = {
 	info: vi.fn(),

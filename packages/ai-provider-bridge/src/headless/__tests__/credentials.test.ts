@@ -6,9 +6,9 @@ import type { ResolvedConnection } from "ai-config";
 import { serializeSessionToken } from "ai-credentials/types";
 import { describe, expect, it } from "vitest";
 
-import type { Logger } from "../../types";
-import { headlessCredentials } from "../credentials";
-import { servableProviders } from "../mappings";
+import type { Logger } from "../../types.js";
+import { headlessCredentials } from "../credentials.js";
+import { servableProviders } from "../mappings.js";
 
 const logger: Logger = { trace() {}, debug() {}, info() {}, warn() {}, error() {} };
 

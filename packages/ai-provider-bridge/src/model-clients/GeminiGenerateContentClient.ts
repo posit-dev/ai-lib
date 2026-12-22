@@ -35,15 +35,15 @@ import { streamText } from "ai";
 import { getGeminiGenerateContentProfile } from "ai-config";
 import type { GeminiGenerateContentProfile } from "ai-config";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import type { LMStreamPart, Logger } from "../types";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import type { LMStreamPart, Logger } from "../types.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /**
  * How this client authenticates to the `generateContent` surface.

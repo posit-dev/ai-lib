@@ -14,14 +14,14 @@ const { resolveBedrockTransport } = vi.hoisted(() => ({
 	})),
 }));
 
-vi.mock("../../providers/bedrock-transport", () => ({ resolveBedrockTransport }));
+vi.mock("../../providers/bedrock-transport.js", () => ({ resolveBedrockTransport }));
 
 import {
 	createRawFetchCapture,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { BedrockClient } from "../BedrockClient";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { BedrockClient } from "../BedrockClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

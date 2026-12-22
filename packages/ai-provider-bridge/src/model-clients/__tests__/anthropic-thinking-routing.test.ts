@@ -44,13 +44,13 @@ vi.mock("@ai-sdk/google-vertex/anthropic", () => ({ createVertexAnthropic }));
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: vi.fn(() => ({})) }));
 vi.mock("@aws-sdk/credential-providers", () => ({ fromNodeProviderChain }));
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
 // Bypass stream-conversion + abort plumbing; only providerOptions matter here.
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -59,13 +59,13 @@ vi.mock("../ai-sdk-helpers", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 }));
 
-import type { CancellationToken, Logger } from "../../types";
-import type { ThinkingBlockBinding } from "../../utils";
-import { BedrockClient } from "../BedrockClient";
-import { GoogleVertexClient } from "../GoogleVertexClient";
-import type { ModelClient } from "../ModelClient";
-import { PositAiClient } from "../PositAiClient";
-import { SnowflakeClient } from "../SnowflakeClient";
+import type { CancellationToken, Logger } from "../../types.js";
+import type { ThinkingBlockBinding } from "../../utils.js";
+import { BedrockClient } from "../BedrockClient.js";
+import { GoogleVertexClient } from "../GoogleVertexClient.js";
+import type { ModelClient } from "../ModelClient.js";
+import { PositAiClient } from "../PositAiClient.js";
+import { SnowflakeClient } from "../SnowflakeClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

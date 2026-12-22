@@ -45,7 +45,7 @@
  * settlement cleanup replace it.
  */
 
-import { sha256Hex } from "./sha256";
+import { sha256Hex } from "./sha256.js";
 
 /**
  * Identity of a coalescible request. Two calls join the same flight only when

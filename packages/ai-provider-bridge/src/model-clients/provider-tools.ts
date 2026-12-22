@@ -6,7 +6,7 @@ import { openai } from "@ai-sdk/openai";
 import type * as ai from "ai";
 import { jsonSchema } from "ai";
 
-import type { AiToolWithJsonSchema } from "../types";
+import type { AiToolWithJsonSchema } from "../types.js";
 
 /**
  * Attach provider-defined (server-side) tools to a request's toolset.

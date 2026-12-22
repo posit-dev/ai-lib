@@ -47,12 +47,12 @@ import {
 	supportsBedrockConverseTools,
 } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
-import { createAbortControllerFromToken } from "../model-clients/ai-sdk-helpers";
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import { BedrockClient } from "../model-clients/BedrockClient";
-import type { ModelClient, ModelClientChatParams } from "../model-clients/ModelClient";
-import { renderingRevision } from "../model-clients/rendering-revision";
+import { additiveHeaderRecord } from "../custom-headers.js";
+import { createAbortControllerFromToken } from "../model-clients/ai-sdk-helpers.js";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import { BedrockClient } from "../model-clients/BedrockClient.js";
+import type { ModelClient, ModelClientChatParams } from "../model-clients/ModelClient.js";
+import { renderingRevision } from "../model-clients/rendering-revision.js";
 import type {
 	ApiKeyCredentials,
 	AwsCredentials,
@@ -61,23 +61,23 @@ import type {
 	Logger,
 	LMStreamPart,
 	ModelInfo,
-} from "../types";
-import { normalizeProtocol } from "../types";
-import { listMantleModels } from "./bedrock-mantle-models";
-import { resolveBedrockTransport } from "./bedrock-transport";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
+} from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import { listMantleModels } from "./bedrock-mantle-models.js";
+import { resolveBedrockTransport } from "./bedrock-transport.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
 import {
 	createGatewayCatalogClient,
 	type DiscoveredBedrockModel,
 	listGatewayModels,
-} from "./connect-bedrock-models";
+} from "./connect-bedrock-models.js";
 import {
 	combineGatewayMetadataHeaders,
 	GATEWAY_METADATA_HEADER,
 	WORKBENCH_GATEWAY_METADATA_ENV,
-} from "./connect-gateway-metadata";
-import { getOpenAIModelName } from "./openai-model-names";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+} from "./connect-gateway-metadata.js";
+import { getOpenAIModelName } from "./openai-model-names.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 const DEFAULT_TEMPLATES = ["anthropic", "aws"] as const;
 /**

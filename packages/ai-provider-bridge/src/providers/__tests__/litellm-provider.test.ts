@@ -5,15 +5,15 @@
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { ModelClientChatParams } from "../../model-clients/ModelClient";
-import type { CancellationToken, Logger } from "../../types";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { ModelClientChatParams } from "../../model-clients/ModelClient.js";
+import type { CancellationToken, Logger } from "../../types.js";
 import {
 	litellmV1BaseUrl,
 	registerCustomLitellmProvider,
 	registerLitellmProvider,
-} from "../litellm-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../litellm-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

@@ -4,12 +4,12 @@
 
 import type { ResolvedProviderId } from "ai-config";
 
-import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { Logger, ModelInfo } from "../types";
-import type { ApiKeyCredentials } from "../types";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { ApiKeyCredentials } from "../types.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /** Conservative defaults for models from unknown endpoints */
 const OPENAI_COMPATIBLE_DEFAULTS = {

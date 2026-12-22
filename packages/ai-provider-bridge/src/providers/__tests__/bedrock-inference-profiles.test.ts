@@ -5,11 +5,11 @@
 import type { ListInferenceProfilesResponse } from "@aws-sdk/client-bedrock";
 import { describe, expect, it, vi } from "vitest";
 
-import type { Logger } from "../../types";
+import type { Logger } from "../../types.js";
 import {
 	type InferenceProfileLister,
 	listInferenceProfileIds,
-} from "../bedrock-inference-profiles";
+} from "../bedrock-inference-profiles.js";
 
 function logger(): Logger {
 	return {

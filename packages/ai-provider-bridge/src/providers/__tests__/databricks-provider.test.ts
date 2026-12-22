@@ -15,11 +15,11 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { ModelClient } from "../../model-clients/ModelClient";
-import type { CancellationToken, Logger, Protocol } from "../../types";
-import { registerDatabricksProvider } from "../databricks-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { ModelClient } from "../../model-clients/ModelClient.js";
+import type { CancellationToken, Logger, Protocol } from "../../types.js";
+import { registerDatabricksProvider } from "../databricks-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const mockLogger: Logger = {
 	info: vi.fn(),

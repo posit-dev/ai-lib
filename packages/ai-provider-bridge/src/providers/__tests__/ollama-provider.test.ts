@@ -4,10 +4,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { LocalCredentials, Logger } from "../../types";
-import { DEFAULT_DISCOVERY_DEADLINE_MS } from "../cached-model-fetcher";
-import { registerOllamaProvider } from "../ollama-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { LocalCredentials, Logger } from "../../types.js";
+import { DEFAULT_DISCOVERY_DEADLINE_MS } from "../cached-model-fetcher.js";
+import { registerOllamaProvider } from "../ollama-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

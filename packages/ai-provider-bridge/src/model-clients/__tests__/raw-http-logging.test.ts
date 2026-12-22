@@ -22,7 +22,7 @@ import {
 	configureRawHttpLogging,
 	resetRawHttpLoggingForTests,
 	withRawHttpLogging,
-} from "../raw-http-logging";
+} from "../raw-http-logging.js";
 
 let workDir: string;
 

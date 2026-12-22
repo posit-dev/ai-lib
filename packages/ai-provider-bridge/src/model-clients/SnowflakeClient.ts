@@ -15,25 +15,25 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText } from "ai";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import { streamTextAnthropicWire } from "../tool-call-ids";
-import type { LMStreamPart, Logger } from "../types";
-import { normalizeProtocol } from "../types";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import { streamTextAnthropicWire } from "../tool-call-ids.js";
+import type { LMStreamPart, Logger } from "../types.js";
+import { normalizeProtocol } from "../types.js";
 import {
 	anthropicRequestOptions,
 	isClaudeModel,
 	isThinkingEnabled,
 	rejectsEagerInputStreaming,
-} from "../utils";
+} from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import { projectAnthropicTools } from "./anthropic-tool-projection";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { createOpenAICompatibleFetchMiddleware } from "./openai-compat-fetch";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import { projectAnthropicTools } from "./anthropic-tool-projection.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { createOpenAICompatibleFetchMiddleware } from "./openai-compat-fetch.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /**
  * How the credential's token authenticates with Snowflake Cortex:

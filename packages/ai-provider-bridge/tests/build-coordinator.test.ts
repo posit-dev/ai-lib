@@ -28,7 +28,7 @@ import {
 	type GenerationObserverAdapters,
 	type GenerationRecord,
 	type ObservedWatchOwner,
-} from "../scripts/build-coordinator";
+} from "../scripts/build-coordinator.js";
 
 const temporaryDirectories: string[] = [];
 

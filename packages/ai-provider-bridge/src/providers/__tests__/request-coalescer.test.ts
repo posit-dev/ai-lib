@@ -11,9 +11,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Logger, ModelInfo } from "../../types";
-import { createCachedModelFetcher } from "../cached-model-fetcher";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { Logger, ModelInfo } from "../../types.js";
+import { createCachedModelFetcher } from "../cached-model-fetcher.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

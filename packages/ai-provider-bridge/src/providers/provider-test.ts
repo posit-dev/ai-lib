@@ -11,7 +11,7 @@
 
 import { normalizeBaseUrlForProvider } from "ai-config";
 
-import { joinPath } from "../utils";
+import { joinPath } from "../utils.js";
 
 export async function testOllamaProvider(
 	endpoint: string,

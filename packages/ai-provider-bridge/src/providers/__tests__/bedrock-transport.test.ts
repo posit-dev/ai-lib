@@ -49,16 +49,16 @@ vi.mock("@aws-sdk/client-bedrock", async (importOriginal) => {
 	return { ...actual, BedrockClient };
 });
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { BedrockClient } from "../../model-clients/BedrockClient";
-import type { CancellationToken, Logger } from "../../types";
-import { registerBedrockProvider, type BedrockProviderStatusUpdate } from "../bedrock-provider";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { BedrockClient } from "../../model-clients/BedrockClient.js";
+import type { CancellationToken, Logger } from "../../types.js";
+import { registerBedrockProvider, type BedrockProviderStatusUpdate } from "../bedrock-provider.js";
 import {
 	resolveBedrockRuntimeBaseUrl,
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints,
-} from "../bedrock-transport";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../bedrock-transport.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 /** Every ambient AWS setting that can change a Bedrock destination or identity. */
 const ENVIRONMENT_KEYS = [

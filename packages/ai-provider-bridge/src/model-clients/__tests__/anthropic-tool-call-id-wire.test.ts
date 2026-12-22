@@ -12,11 +12,11 @@ import type { ModelMessage } from "ai";
 import { jsonSchema } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { registerAnthropicProvider } from "../../providers/anthropic-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { CancellationToken, Logger } from "../../types";
-import { PositAiClient } from "../PositAiClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { registerAnthropicProvider } from "../../providers/anthropic-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { CancellationToken, Logger } from "../../types.js";
+import { PositAiClient } from "../PositAiClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

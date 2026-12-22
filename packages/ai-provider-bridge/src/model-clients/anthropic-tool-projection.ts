@@ -24,15 +24,15 @@ import type { AnthropicProvider } from "@ai-sdk/anthropic";
 import type * as ai from "ai";
 import { jsonSchema, type ModelMessage, type ToolResultPart } from "ai";
 
-import type { AiToolWithJsonSchema } from "../types";
+import type { AiToolWithJsonSchema } from "../types.js";
 import type {
 	DeferredToolDefinition,
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerChange,
 	ToolLedgerDefinition,
-} from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
+} from "./ModelClient.js";
+import { mergeProviderTools } from "./provider-tools.js";
 
 /** Wire name of Anthropic's hosted web search tool. */
 const WEB_SEARCH_TOOL_NAME = "web_search";

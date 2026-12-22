@@ -5,16 +5,16 @@
 import { createDeepSeek } from "@ai-sdk/deepseek";
 import { streamText } from "ai";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import type { LMStreamPart } from "../types";
-import { isThinkingEnabled } from "../utils";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import type { LMStreamPart } from "../types.js";
+import { isThinkingEnabled } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /** Map our thinking effort string to DeepSeek's reasoning_effort parameter. */
 function mapReasoningEffort(effort: string): string {

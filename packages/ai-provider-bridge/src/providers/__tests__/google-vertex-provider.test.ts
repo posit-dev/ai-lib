@@ -24,19 +24,19 @@ vi.mock("google-auth-library", () => ({
 import {
 	describeGoogleVertexCredentialSource,
 	resolveGoogleVertexAccessToken,
-} from "../../google-vertex-credentials";
+} from "../../google-vertex-credentials.js";
 import {
 	getEffectiveLocation,
 	isVertexAnthropicModel,
-} from "../../model-clients/GoogleVertexClient";
-import type { GoogleCloudCredentials, Logger } from "../../types";
+} from "../../model-clients/GoogleVertexClient.js";
+import type { GoogleCloudCredentials, Logger } from "../../types.js";
 import {
 	checkGoogleVertexSignIn,
 	claudeDisplayName,
 	registerCustomGoogleVertexProvider,
 	registerGoogleVertexProvider,
-} from "../google-vertex-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../google-vertex-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const mockLogger: Logger = {
 	info: vi.fn(),

@@ -11,24 +11,24 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { streamText } from "ai";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
-import type { LMStreamPart } from "../types";
-import { normalizeProtocol } from "../types";
-import { isThinkingEnabled } from "../utils";
+} from "../tool-result-images.js";
+import type { LMStreamPart } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import { isThinkingEnabled } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching";
-import { mergeOpenAIWebSearchTool } from "./provider-tools";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching.js";
+import { mergeOpenAIWebSearchTool } from "./provider-tools.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 export type OpenAIApiMode = "completions" | "responses";
 

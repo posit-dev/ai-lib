@@ -16,10 +16,10 @@
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { ApiKeyCredentials, Logger } from "../../types";
-import { registerCustomAnthropicProvider } from "../anthropic-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { ApiKeyCredentials, Logger } from "../../types.js";
+import { registerCustomAnthropicProvider } from "../anthropic-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

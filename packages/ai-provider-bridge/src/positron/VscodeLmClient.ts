@@ -13,16 +13,16 @@
 import type * as ai from "ai";
 import * as vscode from "vscode";
 
-import type { ChatRequestMetadata, ModelClient } from "../model-clients/ModelClient";
-import { UNMEASURED_STEP_PERFORMANCE } from "../model-clients/unmeasured-step-performance";
+import type { ChatRequestMetadata, ModelClient } from "../model-clients/ModelClient.js";
+import { UNMEASURED_STEP_PERFORMANCE } from "../model-clients/unmeasured-step-performance.js";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
-import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart, Logger } from "../types";
-import { fromAiMessages2 } from "./message-formats";
-import { estimateInputTokens, estimateOutputTokens } from "./token-estimation";
-import { ensureUint8Array } from "./utils";
+} from "../tool-result-images.js";
+import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart, Logger } from "../types.js";
+import { fromAiMessages2 } from "./message-formats.js";
+import { estimateInputTokens, estimateOutputTokens } from "./token-estimation.js";
+import { ensureUint8Array } from "./utils.js";
 
 /**
  * Providers that don't support images in tool results.

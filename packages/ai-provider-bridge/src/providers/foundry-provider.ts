@@ -4,11 +4,11 @@
 
 import type { ResolvedProviderId } from "ai-config";
 
-import { createAzureEntraTokenProvider } from "../model-clients/azure-entra-token";
-import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { Logger, ModelInfo, ProviderCredentials } from "../types";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { createAzureEntraTokenProvider } from "../model-clients/azure-entra-token.js";
+import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { Logger, ModelInfo, ProviderCredentials } from "../types.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 const FOUNDRY_MODEL: ModelInfo = {
 	id: "model-router",

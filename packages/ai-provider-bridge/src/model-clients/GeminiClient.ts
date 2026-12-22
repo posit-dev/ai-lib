@@ -18,18 +18,18 @@ import type * as ai from "ai";
 import type { ModelMessage } from "ai";
 import { streamText } from "ai";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import { getGeminiInteractionsProfile } from "../model-capabilities/gemini-interactions";
-import type { LMStreamPart, Logger } from "../types";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import { getGeminiInteractionsProfile } from "../model-capabilities/gemini-interactions.js";
+import type { LMStreamPart, Logger } from "../types.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { mergeProviderTools } from "./provider-tools.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 // ---------------------------------------------------------------------------
 // Interaction ID extraction (compaction-aware)

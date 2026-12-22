@@ -27,7 +27,7 @@ vi.mock("@azure/identity", () => ({
 import {
 	clearAzureEntraTokenProviderCache,
 	createAzureEntraTokenProvider,
-} from "../azure-entra-token";
+} from "../azure-entra-token.js";
 
 afterEach(() => {
 	clearAzureEntraTokenProviderCache();

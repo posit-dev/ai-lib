@@ -16,9 +16,9 @@ import {
 	createRawFetchCapture,
 	type RawFetchCall,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { AnthropicClient } from "../AnthropicClient";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { AnthropicClient } from "../AnthropicClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

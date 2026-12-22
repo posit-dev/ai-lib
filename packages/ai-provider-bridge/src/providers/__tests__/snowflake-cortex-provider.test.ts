@@ -5,9 +5,9 @@
 import { SNOWFLAKE_CORTEX_CATALOG } from "ai-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ApiKeyCredentials, Logger } from "../../types";
-import { ProviderRegistry } from "../ProviderRegistry";
-import { registerSnowflakeCortexProvider } from "../snowflake-cortex-provider";
+import type { ApiKeyCredentials, Logger } from "../../types.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
+import { registerSnowflakeCortexProvider } from "../snowflake-cortex-provider.js";
 
 const mockLogger: Logger = {
 	info: vi.fn(),

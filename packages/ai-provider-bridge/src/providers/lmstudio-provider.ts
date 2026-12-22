@@ -5,12 +5,12 @@
 import { LMSTUDIO_API_VERSION, LMSTUDIO_HOST } from "ai-config";
 import type { ResolvedProviderId } from "ai-config";
 
-import { LMStudioClient } from "../model-clients/LMStudioClient";
-import type { Logger, ModelInfo } from "../types";
-import type { LocalCredentials } from "../types";
-import { joinPath, normalizeProviderBaseUrl } from "../utils";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { LMStudioClient } from "../model-clients/LMStudioClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { LocalCredentials } from "../types.js";
+import { joinPath, normalizeProviderBaseUrl } from "../utils.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 // Helper: Extract vendor from LM Studio model name
 const extractVendorFromModelName = (name: string): string => {

@@ -8,9 +8,9 @@
 
 import type { JSONSchema7, ModelMessage } from "ai";
 
-import type { StepLogger } from "../StepLogger";
-import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart, Protocol } from "../types";
-import type { ThinkingBlockBinding } from "../utils";
+import type { StepLogger } from "../StepLogger.js";
+import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart, Protocol } from "../types.js";
+import type { ThinkingBlockBinding } from "../utils.js";
 
 /**
  * Runtime request metadata supplied by the host for a chat request.

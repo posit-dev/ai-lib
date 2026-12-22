@@ -70,17 +70,17 @@ import {
 	createRawFetchCapture,
 	type RawFetchCall,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import { registerCustomOpenAICompatibleProvider } from "../../providers/openai-compatible-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import { registerAllProviders } from "../../register-all-providers";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import { registerCustomOpenAICompatibleProvider } from "../../providers/openai-compatible-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import { registerAllProviders } from "../../register-all-providers.js";
 import type {
 	CancellationToken,
 	Logger,
 	ModelClient,
 	ProviderCredentials,
 	Protocol,
-} from "../../types";
+} from "../../types.js";
 
 const PRODUCT_USER_AGENT = "PositAssistant-Standalone/1.0 (darwin)";
 

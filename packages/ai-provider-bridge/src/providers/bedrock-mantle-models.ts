@@ -4,9 +4,9 @@
 
 import { AwsV4Signer } from "aws4fetch";
 
-import { createAwsCredentialProvider } from "../aws-credentials";
-import { safeSdkCustomHeaders } from "../custom-headers";
-import type { AwsCredentials, Logger } from "../types";
+import { createAwsCredentialProvider } from "../aws-credentials.js";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import type { AwsCredentials, Logger } from "../types.js";
 
 interface MantleResponseModel {
 	id: string;

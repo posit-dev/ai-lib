@@ -38,8 +38,8 @@ vi.mock("@ai-sdk/google", () => ({
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
 import { MockLanguageModelV4 } from "ai/test";
 
-import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart } from "../../types";
-import { GeminiClient } from "../GeminiClient";
+import type { AiToolWithJsonSchema, CancellationToken, LMStreamPart } from "../../types.js";
+import { GeminiClient } from "../GeminiClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

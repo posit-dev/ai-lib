@@ -5,9 +5,9 @@
 import { POSITRON_LEGACY_AUTH_PROVIDER_IDS } from "ai-credentials/types";
 import { describe, expect, it } from "vitest";
 
-import { LOCAL_PROVIDER_IDS } from "../local-providers";
-import { MAPPED_PROVIDER_IDS, PROVIDER_MAP } from "../provider-map";
-import { PROVIDER_IDS } from "../types";
+import { LOCAL_PROVIDER_IDS } from "../local-providers.js";
+import { MAPPED_PROVIDER_IDS, PROVIDER_MAP } from "../provider-map.js";
+import { PROVIDER_IDS } from "../types.js";
 
 /** Providers without an auth mapping that aren't local: `copilot` is reached only via vscode.lm. */
 const UNMAPPED_EXEMPT = ["copilot"];

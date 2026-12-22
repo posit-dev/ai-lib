@@ -7,8 +7,8 @@ import { streamText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 
-import type { StepLogData } from "../../StepLogger";
-import { stepLoggingOptions } from "../ai-sdk-helpers";
+import type { StepLogData } from "../../StepLogger.js";
+import { stepLoggingOptions } from "../ai-sdk-helpers.js";
 
 const REQUEST_BODY = { model: "mock", input: "Hello" };
 

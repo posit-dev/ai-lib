@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { sha256Hex } from "../sha256";
+import { sha256Hex } from "../sha256.js";
 
 // Reference vectors from NIST / RFC 6234; the hash must stay exact because it
 // keys the request-coalescer's identity map.

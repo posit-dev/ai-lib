@@ -17,7 +17,7 @@ vi.mock("@ai-sdk/openai", () => ({ createOpenAI }));
 vi.mock("@ai-sdk/google", () => ({ createGoogle }));
 vi.mock("ai", () => ({ streamText: vi.fn(() => ({ stream: {} })) }));
 // Bypass the stream-conversion + abort plumbing; we only care about baseURL.
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -27,11 +27,11 @@ vi.mock("../ai-sdk-helpers", () => ({
 	suppressAiSdkDefaultErrorLogging: vi.fn(),
 }));
 
-import type { CancellationToken } from "../../types";
-import { AnthropicClient } from "../AnthropicClient";
-import { GeminiClient } from "../GeminiClient";
-import type { ModelClient, ModelClientChatParams } from "../ModelClient";
-import { OpenAIClient } from "../OpenAIClient";
+import type { CancellationToken } from "../../types.js";
+import { AnthropicClient } from "../AnthropicClient.js";
+import { GeminiClient } from "../GeminiClient.js";
+import type { ModelClient, ModelClientChatParams } from "../ModelClient.js";
+import { OpenAIClient } from "../OpenAIClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

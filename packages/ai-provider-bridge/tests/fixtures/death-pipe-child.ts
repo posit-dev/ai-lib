@@ -11,7 +11,7 @@
 
 import { writeFileSync } from "node:fs";
 
-import { armLauncherDeathPipe } from "../../scripts/build-coordinator";
+import { armLauncherDeathPipe } from "../../scripts/build-coordinator.js";
 
 // Path passed by the launcher-death regression only. The child writes it from
 // its asynchronous cleanup so the parent can prove cleanup ran to completion

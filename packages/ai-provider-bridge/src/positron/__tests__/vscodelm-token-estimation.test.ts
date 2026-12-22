@@ -11,17 +11,17 @@ import type * as ai from "ai";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as vscode from "vscode";
 
-import type { Logger } from "../../types";
+import type { Logger } from "../../types.js";
 
-vi.mock("vscode", () => import("./vscode-mock"));
+vi.mock("vscode", () => import("./vscode-mock.js"));
 
 import {
 	clearTokenEstimationCache,
 	estimateInputTokens,
 	serializeMessageForCounting,
-} from "../token-estimation";
-import { VscodeLmClient } from "../VscodeLmClient";
-import * as vscodeMock from "./vscode-mock";
+} from "../token-estimation.js";
+import { VscodeLmClient } from "../VscodeLmClient.js";
+import * as vscodeMock from "./vscode-mock.js";
 
 // ============================================================================
 // Fakes

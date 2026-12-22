@@ -10,13 +10,13 @@ import {
 } from "ai-config";
 import type { ResolvedProviderId } from "ai-config";
 
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { Logger, ModelInfo } from "../types";
-import type { ApiKeyCredentials } from "../types";
-import { normalizeProviderBaseUrl } from "../utils";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import { getOpenAIModelName } from "./openai-model-names";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { ApiKeyCredentials } from "../types.js";
+import { normalizeProviderBaseUrl } from "../utils.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import { getOpenAIModelName } from "./openai-model-names.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /** Default capabilities for unrecognized OpenAI models (GPT-3.5, unknown) */
 const OPENAI_DEFAULT_CAPABILITIES = {

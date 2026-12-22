@@ -10,13 +10,13 @@ const mocks = vi.hoisted(() => ({
 	createAzureEntraTokenProvider: vi.fn(),
 }));
 
-vi.mock("../../model-clients/azure-entra-token", () => ({
+vi.mock("../../model-clients/azure-entra-token.js", () => ({
 	createAzureEntraTokenProvider: mocks.createAzureEntraTokenProvider,
 }));
 
-import type { CancellationToken, Logger } from "../../types";
-import { registerFoundryProvider } from "../foundry-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { CancellationToken, Logger } from "../../types.js";
+import { registerFoundryProvider } from "../foundry-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

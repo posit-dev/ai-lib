@@ -17,17 +17,17 @@ import type { ModelMessage } from "ai";
 import { mintCustomProviderId, OPENCODE_GO_BASE_URL, OPENCODE_ZEN_BASE_URL } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { registerCustomOpenAICompatibleProvider } from "../../providers/openai-compatible-provider";
-import { registerOpencodeProvider } from "../../providers/opencode-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { registerCustomOpenAICompatibleProvider } from "../../providers/openai-compatible-provider.js";
+import { registerOpencodeProvider } from "../../providers/opencode-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
 import type {
 	ApiKeyCredentials,
 	CancellationToken,
 	Logger,
 	ModelClient,
 	Protocol,
-} from "../../types";
+} from "../../types.js";
 
 const logger: Logger = {
 	info: vi.fn(),

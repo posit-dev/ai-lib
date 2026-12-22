@@ -4,7 +4,7 @@
 
 import { AwsV4Signer } from "aws4fetch";
 
-import type { ResolvedAwsCredentials } from "../aws-credentials";
+import type { ResolvedAwsCredentials } from "../aws-credentials.js";
 
 /** Region and service from a SigV4 `Authorization` header's credential scope. */
 const SIGV4_SCOPE = /^AWS4-HMAC-SHA256 Credential=[^/]+\/\d{8}\/([^/]+)\/([^/]+)\/aws4_request/;

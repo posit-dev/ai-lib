@@ -12,10 +12,10 @@
 import type * as ai from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("vscode", () => import("./vscode-mock"));
+vi.mock("vscode", () => import("./vscode-mock.js"));
 
-import { isCacheBreakpointPart } from "../lm-helpers";
-import { fromAiMessages2 } from "../message-formats";
+import { isCacheBreakpointPart } from "../lm-helpers.js";
+import { fromAiMessages2 } from "../message-formats.js";
 
 describe("fromAiMessages2 cache marker translation", () => {
 	it("translates Anthropic markers but keeps OpenAI explicit markers inert", () => {

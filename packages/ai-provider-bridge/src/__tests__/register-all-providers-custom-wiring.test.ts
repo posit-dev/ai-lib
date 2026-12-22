@@ -9,9 +9,9 @@ import {
 } from "ai-config";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProviderRegistry } from "../providers/ProviderRegistry";
-import { registerAllProviders } from "../register-all-providers";
-import type { Logger } from "../types";
+import { ProviderRegistry } from "../providers/ProviderRegistry.js";
+import { registerAllProviders } from "../register-all-providers.js";
+import type { Logger } from "../types.js";
 
 const mocks = vi.hoisted(() => ({
 	registerCustomAnthropicProvider: vi.fn(),
@@ -30,60 +30,60 @@ const mocks = vi.hoisted(() => ({
 	registerCustomSnowflakeProvider: vi.fn(),
 }));
 
-vi.mock("../providers/anthropic-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/anthropic-provider")>()),
+vi.mock("../providers/anthropic-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/anthropic-provider.js")>()),
 	registerCustomAnthropicProvider: mocks.registerCustomAnthropicProvider,
 }));
-vi.mock("../providers/bedrock-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/bedrock-provider")>()),
+vi.mock("../providers/bedrock-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/bedrock-provider.js")>()),
 	registerCustomBedrockProvider: mocks.registerCustomBedrockProvider,
 }));
-vi.mock("../providers/deepseek-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/deepseek-provider")>()),
+vi.mock("../providers/deepseek-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/deepseek-provider.js")>()),
 	registerCustomDeepSeekProvider: mocks.registerCustomDeepSeekProvider,
 }));
-vi.mock("../providers/foundry-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/foundry-provider")>()),
+vi.mock("../providers/foundry-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/foundry-provider.js")>()),
 	registerCustomFoundryProvider: mocks.registerCustomFoundryProvider,
 }));
-vi.mock("../providers/gemini-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/gemini-provider")>()),
+vi.mock("../providers/gemini-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/gemini-provider.js")>()),
 	registerCustomGeminiProvider: mocks.registerCustomGeminiProvider,
 }));
-vi.mock("../providers/google-vertex-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/google-vertex-provider")>()),
+vi.mock("../providers/google-vertex-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/google-vertex-provider.js")>()),
 	registerCustomGoogleVertexProvider: mocks.registerCustomGoogleVertexProvider,
 }));
-vi.mock("../providers/litellm-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/litellm-provider")>()),
+vi.mock("../providers/litellm-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/litellm-provider.js")>()),
 	registerCustomLitellmProvider: mocks.registerCustomLitellmProvider,
 }));
-vi.mock("../providers/lmstudio-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/lmstudio-provider")>()),
+vi.mock("../providers/lmstudio-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/lmstudio-provider.js")>()),
 	registerCustomLMStudioProvider: mocks.registerCustomLMStudioProvider,
 }));
-vi.mock("../providers/ollama-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/ollama-provider")>()),
+vi.mock("../providers/ollama-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/ollama-provider.js")>()),
 	registerCustomOllamaProvider: mocks.registerCustomOllamaProvider,
 }));
-vi.mock("../providers/openai-compatible-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/openai-compatible-provider")>()),
+vi.mock("../providers/openai-compatible-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/openai-compatible-provider.js")>()),
 	registerCustomOpenAICompatibleProvider: mocks.registerCustomOpenAICompatibleProvider,
 }));
-vi.mock("../providers/openai-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/openai-provider")>()),
+vi.mock("../providers/openai-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/openai-provider.js")>()),
 	registerCustomOpenAIProvider: mocks.registerCustomOpenAIProvider,
 }));
-vi.mock("../providers/openrouter-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/openrouter-provider")>()),
+vi.mock("../providers/openrouter-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/openrouter-provider.js")>()),
 	registerCustomOpenRouterProvider: mocks.registerCustomOpenRouterProvider,
 }));
-vi.mock("../providers/portkey-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/portkey-provider")>()),
+vi.mock("../providers/portkey-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/portkey-provider.js")>()),
 	registerCustomPortkeyProvider: mocks.registerCustomPortkeyProvider,
 }));
-vi.mock("../providers/snowflake-cortex-provider", async (importActual) => ({
-	...(await importActual<typeof import("../providers/snowflake-cortex-provider")>()),
+vi.mock("../providers/snowflake-cortex-provider.js", async (importActual) => ({
+	...(await importActual<typeof import("../providers/snowflake-cortex-provider.js")>()),
 	registerCustomSnowflakeProvider: mocks.registerCustomSnowflakeProvider,
 }));
 

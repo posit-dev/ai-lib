@@ -9,24 +9,24 @@
 
 // Credential shaping vocab (the Positron credential backend now lives in
 // `ai-credentials/positron`; the bridge's own auth adapter was removed in Phase 7).
-export { CONFIG_KEY_OVERRIDES } from "../credential-shaping";
-export type { CredentialConfig } from "../credential-shaping";
+export { CONFIG_KEY_OVERRIDES } from "../credential-shaping.js";
+export type { CredentialConfig } from "../credential-shaping.js";
 
 // VS Code LM client (ModelClient implementation wrapping vscode.lm)
-export { VscodeLmClient } from "./VscodeLmClient";
-export type { TokenUsage, VscodeLmClientOptions } from "./VscodeLmClient";
+export { VscodeLmClient } from "./VscodeLmClient.js";
+export type { TokenUsage, VscodeLmClientOptions } from "./VscodeLmClient.js";
 
 // VS Code LM model discovery
-export { isProviderId, listVscodeLmModels, toProviderId } from "./vscode-lm-models";
-export type { ListVscodeLmModelsOptions } from "./vscode-lm-models";
+export { isProviderId, listVscodeLmModels, toProviderId } from "./vscode-lm-models.js";
+export type { ListVscodeLmModelsOptions } from "./vscode-lm-models.js";
 
 // VS Code LM ↔ AI SDK message conversion (AI SDK → VS Code direction)
 export {
 	fromAiMessages2,
 	hasAnthropicCacheControl,
 	setAnthropicCacheControl,
-} from "./message-formats";
-export type { FromAiMessagesOptions } from "./message-formats";
+} from "./message-formats.js";
+export type { FromAiMessagesOptions } from "./message-formats.js";
 
 // VS Code Language Model part helpers
 export {
@@ -36,7 +36,7 @@ export {
 	isLanguageModelTextPart,
 	isLanguageModelToolCallPart,
 	isLanguageModelToolResultPart,
-} from "./lm-helpers";
+} from "./lm-helpers.js";
 
 // Binary data normalization
-export { ensureUint8Array } from "./utils";
+export { ensureUint8Array } from "./utils.js";

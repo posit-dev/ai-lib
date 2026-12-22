@@ -13,7 +13,7 @@ import {
 	createBuildInputsWithAdapter,
 	type BuildInputChange,
 	type BuildInputWatchAdapter,
-} from "../scripts/build-inputs";
+} from "../scripts/build-inputs.js";
 
 const temporaryDirectories: string[] = [];
 

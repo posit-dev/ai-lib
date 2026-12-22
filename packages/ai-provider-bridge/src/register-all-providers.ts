@@ -13,66 +13,75 @@
 import { isSupportedCustomClientKind } from "ai-config";
 import type { ResolvedProviderId, SupportedCustomClientKind } from "ai-config";
 
-import type { HeaderReferenceLookup } from "./custom-headers";
+import type { HeaderReferenceLookup } from "./custom-headers.js";
 import {
 	registerAnthropicProvider,
 	registerCustomAnthropicProvider,
-} from "./providers/anthropic-provider";
+} from "./providers/anthropic-provider.js";
 import {
 	registerBedrockProvider,
 	registerCustomBedrockProvider,
 	type BedrockProviderCallbacks,
-} from "./providers/bedrock-provider";
+} from "./providers/bedrock-provider.js";
 import {
 	registerConnectProvider,
 	type ConnectProviderCallbacks,
-} from "./providers/connect-provider";
-import { registerDatabricksProvider } from "./providers/databricks-provider";
+} from "./providers/connect-provider.js";
+import { registerDatabricksProvider } from "./providers/databricks-provider.js";
 import {
 	registerCustomDeepSeekProvider,
 	registerDeepSeekProvider,
-} from "./providers/deepseek-provider";
+} from "./providers/deepseek-provider.js";
 import {
 	registerCustomFoundryProvider,
 	registerFoundryProvider,
-} from "./providers/foundry-provider";
-import { registerCustomGeminiProvider, registerGeminiProvider } from "./providers/gemini-provider";
+} from "./providers/foundry-provider.js";
+import {
+	registerCustomGeminiProvider,
+	registerGeminiProvider,
+} from "./providers/gemini-provider.js";
 import {
 	registerCustomGoogleVertexProvider,
 	registerGoogleVertexProvider,
 	type GoogleVertexProviderCallbacks,
-} from "./providers/google-vertex-provider";
+} from "./providers/google-vertex-provider.js";
 import {
 	registerCustomLitellmProvider,
 	registerLitellmProvider,
-} from "./providers/litellm-provider";
+} from "./providers/litellm-provider.js";
 import {
 	registerCustomLMStudioProvider,
 	registerLMStudioProvider,
-} from "./providers/lmstudio-provider";
-import { registerCustomOllamaProvider, registerOllamaProvider } from "./providers/ollama-provider";
+} from "./providers/lmstudio-provider.js";
+import {
+	registerCustomOllamaProvider,
+	registerOllamaProvider,
+} from "./providers/ollama-provider.js";
 import {
 	registerCustomOpenAICompatibleProvider,
 	registerOpenAICompatibleProvider,
-} from "./providers/openai-compatible-provider";
-import { registerCustomOpenAIProvider, registerOpenAIProvider } from "./providers/openai-provider";
-import { registerOpencodeProvider } from "./providers/opencode-provider";
+} from "./providers/openai-compatible-provider.js";
+import {
+	registerCustomOpenAIProvider,
+	registerOpenAIProvider,
+} from "./providers/openai-provider.js";
+import { registerOpencodeProvider } from "./providers/opencode-provider.js";
 import {
 	registerCustomOpenRouterProvider,
 	registerOpenRouterProvider,
-} from "./providers/openrouter-provider";
+} from "./providers/openrouter-provider.js";
 import {
 	registerCustomPortkeyProvider,
 	registerPortkeyProvider,
-} from "./providers/portkey-provider";
-import { registerPositAiProvider } from "./providers/positai-provider";
-import type { ProviderRegistry } from "./providers/ProviderRegistry";
+} from "./providers/portkey-provider.js";
+import { registerPositAiProvider } from "./providers/positai-provider.js";
+import type { ProviderRegistry } from "./providers/ProviderRegistry.js";
 import {
 	registerCustomSnowflakeProvider,
 	registerSnowflakeCortexProvider,
 	type SnowflakeProviderCallbacks,
-} from "./providers/snowflake-cortex-provider";
-import { PROVIDER_IDS, type Logger, type ProviderId } from "./types";
+} from "./providers/snowflake-cortex-provider.js";
+import { PROVIDER_IDS, type Logger, type ProviderId } from "./types.js";
 
 export interface ProviderRegistrationConfig {
 	/** Posit AI Pass base URL, optionally resolved lazily when models are fetched. */

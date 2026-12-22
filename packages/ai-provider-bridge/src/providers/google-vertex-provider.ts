@@ -10,7 +10,7 @@ import {
 	isGeminiWebSearchEligible,
 } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
+import { additiveHeaderRecord } from "../custom-headers.js";
 import {
 	describeGoogleVertexCredentialSource,
 	type GoogleVertexCredentialSource,
@@ -19,11 +19,11 @@ import {
 	googleVertexKeyFile,
 	missingGoogleVertexKeyFile,
 	resolveGoogleVertexCredentialSource,
-} from "../google-vertex-credentials";
-import { GoogleVertexClient } from "../model-clients/GoogleVertexClient";
-import type { GoogleCloudCredentials, Logger, ModelInfo, ProviderCredentials } from "../types";
-import { NOTIFICATION_ACTIONS } from "../types";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+} from "../google-vertex-credentials.js";
+import { GoogleVertexClient } from "../model-clients/GoogleVertexClient.js";
+import type { GoogleCloudCredentials, Logger, ModelInfo, ProviderCredentials } from "../types.js";
+import { NOTIFICATION_ACTIONS } from "../types.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /** A Google Vertex provider status update, with full provider context. */
 export interface GoogleVertexProviderStatusUpdate {

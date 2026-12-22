@@ -17,28 +17,28 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { streamText } from "ai";
 
-import { streamTextAnthropicWire } from "../tool-call-ids";
+import { streamTextAnthropicWire } from "../tool-call-ids.js";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
-import type { LMStreamPart, Logger, Protocol } from "../types";
-import { normalizeProtocol } from "../types";
+} from "../tool-result-images.js";
+import type { LMStreamPart, Logger, Protocol } from "../types.js";
+import { normalizeProtocol } from "../types.js";
 import {
 	anthropicRequestOptions,
 	isAgreementRequiredBody,
 	isClaudeModel,
 	joinPath,
 	positAiThinkingRequestFields,
-} from "../utils";
+} from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import { anthropicHostedWebSearch, projectAnthropicTools } from "./anthropic-tool-projection";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import { anthropicHostedWebSearch, projectAnthropicTools } from "./anthropic-tool-projection.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /**
  * Custom fetch wrapper that replaces x-api-key header with Authorization: Bearer

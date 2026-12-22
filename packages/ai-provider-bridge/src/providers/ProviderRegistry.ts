@@ -20,15 +20,15 @@ import {
 	isHeaderCarrying,
 	userAgentHeaderValue,
 	type HeaderReferenceLookup,
-} from "../custom-headers";
-import type { ModelClient } from "../model-clients/ModelClient";
-import type { Logger, ModelInfo, ProviderId, ProviderCredentials } from "../types";
+} from "../custom-headers.js";
+import type { ModelClient } from "../model-clients/ModelClient.js";
+import type { Logger, ModelInfo, ProviderId, ProviderCredentials } from "../types.js";
 import type {
 	ModelRequestCoalescer,
 	ModelRequestExecutor,
 	ModelRequestIdentity,
-} from "./request-coalescer";
-import { InFlightRequestCoalescer } from "./request-coalescer";
+} from "./request-coalescer.js";
+import { InFlightRequestCoalescer } from "./request-coalescer.js";
 
 const USER_AGENT_HEADER_NAME = "user-agent";
 

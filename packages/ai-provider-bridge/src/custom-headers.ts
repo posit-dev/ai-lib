@@ -2,7 +2,7 @@
  *  Copyright (C) 2026 Posit Software, PBC. All rights reserved.
  *--------------------------------------------------------------------------------------------*/
 
-import type { OAuthCredentials, ProviderCredentials } from "./types";
+import type { OAuthCredentials, ProviderCredentials } from "./types.js";
 
 /**
  * Credential variants whose requests our own transports send, and which

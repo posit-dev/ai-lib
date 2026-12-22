@@ -17,7 +17,7 @@ vi.mock("@ai-sdk/openai", () => ({ createOpenAI }));
 vi.mock("ai", () => ({ streamText: vi.fn(() => ({ stream: {} })) }));
 // Bypass the stream-conversion + abort plumbing; we only care about the auth
 // headers the client's fetch wrapper produces.
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -26,15 +26,15 @@ vi.mock("../ai-sdk-helpers", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 }));
 
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
 import {
 	registerCustomSnowflakeProvider,
 	registerSnowflakeCortexProvider,
 	type SnowflakeProviderCallbacks,
-} from "../../providers/snowflake-cortex-provider";
-import type { CancellationToken, Logger, ProviderCredentials } from "../../types";
-import type { ModelClient, ModelClientChatParams } from "../ModelClient";
-import { SnowflakeClient, type SnowflakeSessionRefresh } from "../SnowflakeClient";
+} from "../../providers/snowflake-cortex-provider.js";
+import type { CancellationToken, Logger, ProviderCredentials } from "../../types.js";
+import type { ModelClient, ModelClientChatParams } from "../ModelClient.js";
+import { SnowflakeClient, type SnowflakeSessionRefresh } from "../SnowflakeClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

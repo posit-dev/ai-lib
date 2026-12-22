@@ -56,14 +56,14 @@ import {
 	OPENCODE_PRODUCT_BASE_URLS,
 } from "ai-config";
 
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import { GeminiGenerateContentClient } from "../model-clients/GeminiGenerateContentClient";
-import type { ModelClient } from "../model-clients/ModelClient";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../types";
-import { normalizeProtocol } from "../types";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import { GeminiGenerateContentClient } from "../model-clients/GeminiGenerateContentClient.js";
+import type { ModelClient } from "../model-clients/ModelClient.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { ApiKeyCredentials, Logger, ModelInfo } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /** The built-in OpenCode provider id. */
 const OPENCODE_PROVIDER_ID = "opencode";
