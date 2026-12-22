@@ -31,8 +31,8 @@ jobs:
       - name: Lint
         run: npm run lint -w ai-provider-bridge
 
-      - name: Build dependencies
-        run: npm run build -w ai-config -w ai-credentials
+      - name: Build
+        run: npm run build
 
       # generate-schema emits providers.schema.json (the package export, read
       # by editors, the hosted assistant.posit.co endpoint, and the Assistant
