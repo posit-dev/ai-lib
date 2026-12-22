@@ -4,7 +4,7 @@ description: >-
   Bridge entrypoints and charter, User-Agent, custom headers, base URLs,
   discovery deadline and coalescing, credentials, provider transport
   quirks (Bedrock, web search, Vertex, Databricks), the Claude tool ledger
-  and deferred tools (toolLedger, toolLoads), vscode.lm, estimated token usage and registration. Read
+  and deferred tools (toolLedger, deferred), vscode.lm, estimated token usage and registration. Read
   before changing request shaping, headers, routing or discovery.
 package: ai-provider-bridge
 ---
@@ -596,10 +596,10 @@ Claude routes render each change in place. The `ToolLedger` types in
   change goes before `messages[messageIndex]`, or at the end. It can add or
   remove names by reference, or `define` a replacement or re-offer of a declared
   function tool, or inline hosted web search.
-- `tools` and `webSearchEnabled` stay the active state, and the folded ledger
-  must equal both (`tools` less any names
-  [`toolLoads`](#deferred-tools-on-claude-routes-toolloads-deferredtools) loads). This makes the ledger ignorable: other routes, and clients
-  that never read it, stay correct.
+- `tools` and `webSearchEnabled` stay the active state. The folded ledger must
+  agree with both, excluding tools loaded via [`deferred`](#deferred-tools-on-claude-routes-deferred).
+  This makes the ledger ignorable: other routes, and clients that never read
+  it, stay correct.
 - With a ledger, the rendered request declares hosted `web_search` iff
   `webSearchBaseline` is `true`, even after search is removed. It is never an
   entry in the host's `tools` param.
@@ -665,55 +665,47 @@ same revision passes, so
 **a changed golden without a revision bump is a review finding**. The goldens
 and guard run in ai-lib's CI against its own lockfile, not in hosts' tests.
 
-## Deferred Tools on Claude Routes (`toolLoads`, `deferredTools`)
+## Deferred Tools on Claude Routes (`deferred`)
 
-A host that lists some tools by name only lets the model load them with a tool
-call. So that a load doesn't change the cached prefix, the host describes loads
-and loadable tools separately from `tools`. The `toolLoads` and `deferredTools`
-fields in `ModelClient.ts` document the obligations. `tools` stays the full
-callable set, loaded tools included, so a client that ignores `toolLoads` sends
-them eagerly and is still correct. Ignoring `deferredTools` is also correct,
-since those tools aren't offered. Absent or empty fields leave the body
-byte-identical.
+A host can list some tools by name only and let the model load them with a tool
+call. The ledger owns eager declarations; `deferred` owns every deferred
+declaration, loaded or not, and maps loading results to their references.
+Claude routes require a ledger when `deferred` is present. Other routes ignore
+`deferred` and get the full callable set from `tools`, so they send loaded tools
+eagerly and never offer unloaded tools.
 
 Claude keys its cache on whether any deferred declaration exists (a flat 93 or
-so input tokens), not on how many there are or what they say. Without
-`deferredTools`, the conversation's first load would add the first deferred
-declaration and rewrite the whole cached prefix. Declaring loadable tools from
-the first request means a load only moves a name from `deferredTools` to
-`toolLoads` and adds messages.
+so input tokens), not on how many there are or what they say. Declaring loadable
+tools up front means the first load doesn't add the conversation's first
+deferred declaration and invalidate the cached prefix.
 
-**Rendering.** `projectAnthropicTools` renders both on the five Claude clients:
+**Rendering.** `projectAnthropicTools` follows the host's order: loaded names
+in first-load order, then the remaining names sorted by name. It appends the
+deferred declarations after hosted search and ledger additions. A callable
+tool's live entry supplies its validator, not its wording. A loaded tool whose
+server is away keeps its declaration and references, without a validator.
 
-- Each loaded tool is declared in its loaded wording with `deferLoading: true`,
-  after every other declaration (hosted `web_search` and ledger additions
-  included), in first-load order (`toolOrder` is set). The `tools` entry of the
-  same name validates it; a tool whose server went away keeps its declaration
-  without a validator.
-- The loading tool result is sent as `tool_reference` blocks only (`content`
-  output of `custom` parts). Claude rejects a `tool_result` that mixes
-  references with other content, so the result's own output is dropped. Callers
-  put nothing the model needs there, and a cache breakpoint goes on the tool
-  result part, not its output.
-- `deferredTools` follow the loaded tools, in the given order, unreferenced.
-- With a ledger, the ledger owns eager tools and loads own loaded ones. A load
-  may not name a tool the ledger declares, withdrawn ones included.
+A loading tool result contains only `tool_reference` blocks. Claude rejects a
+result that mixes references with other content, so callers put nothing the
+model needs in the result's replaced output. A cache breakpoint belongs on the
+tool result part, not its output. A result with no names to reference stays
+unchanged; the host omits it from `deferred.loads`.
 
 No transport needs a beta for `defer_loading` or `tool_reference`, and the SDK
 adds none.
 
 **Failures.** It throws before any network call when:
 
-- a name is loaded twice, or a load names a ledger declaration
-- a loaded tool's `tools` entry has fields beyond a description and an input
-  schema
-- a `toolCallId` is listed twice, lists no tools, or matches no tool result or
-  several (IDs pair by position elsewhere, so an ambiguous one is refused rather
-  than guessed)
-- a load matches a provider-executed result, or one with error or denial output
-- a `deferredTools` name is listed twice, is in `tools`, is loaded or is
-  declared by the ledger (withdrawn included)
-- a loaded or deferred `web_search` meets hosted search
+- `deferred` is present without a ledger
+- a name is defined twice, loaded twice, or also declared by the ledger
+  (including withdrawn tools)
+- a load references an undefined name, or a deferred tool in `tools` isn't
+  loaded or carries fields the renderer cannot preserve
+- a `toolCallId` is listed twice, lists no names, or doesn't identify exactly
+  one successful client tool result. IDs pair by position elsewhere, so an
+  ambiguous one is refused rather than guessed. Provider-executed results,
+  errors and denials cannot load tools
+- a deferred `web_search` meets hosted search anywhere in the ledger or request
 
 ## VS Code Language Model (vscode.lm) Integration
 

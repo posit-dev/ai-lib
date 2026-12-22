@@ -20,7 +20,14 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { type JSONSchema7, jsonSchema, type LogWarningsFunction, type ModelMessage } from "ai";
+import {
+	asSchema,
+	type JSONSchema7,
+	jsonSchema,
+	type LogWarningsFunction,
+	type ModelMessage,
+	type ToolResultPart,
+} from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { resolveBedrockTransport } = vi.hoisted(() => ({
@@ -48,11 +55,11 @@ import { AnthropicClient } from "../AnthropicClient";
 import { BedrockClient } from "../BedrockClient";
 import { GoogleVertexClient } from "../GoogleVertexClient";
 import type {
+	DeferredToolDefinition,
 	ModelClient,
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerDeclaration,
-	ToolLoad,
 } from "../ModelClient";
 import { PositAiClient } from "../PositAiClient";
 import { type ClaudeTransport, renderingRevision } from "../rendering-revision";
@@ -1497,20 +1504,18 @@ describe("canPlaceToolChanges", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Deferred tools (`toolLoads`)
+// Deferred tools
 // ---------------------------------------------------------------------------
 
 const loadTools = functionTool("Load deferred tools");
 const exportCsv = functionTool("Export a CSV");
+const lookupTicket = functionTool("Look up a ticket");
 
-function toolLoad(toolCallId: string, tools: Record<string, AiToolWithJsonSchema>): ToolLoad {
+function deferredDefinition(name: string, tool: AiToolWithJsonSchema): DeferredToolDefinition {
 	return {
-		toolCallId,
-		tools: Object.entries(tools).map(([name, tool]) => ({
-			name,
-			description: typeof tool.description === "string" ? tool.description : "",
-			inputSchema: targetSchema,
-		})),
+		name,
+		description: typeof tool.description === "string" ? tool.description : "",
+		inputSchema: targetSchema,
 	};
 }
 
@@ -1546,61 +1551,84 @@ const loadConversation: ModelMessage[] = [
 	{ role: "assistant", content: "Exported." },
 	{ role: "user", content: "Thanks" },
 ];
-const loadQueryDb = toolLoad("toolu_02", { query_db: queryDb });
-const loadExportCsv = toolLoad("toolu_04", { export_csv: exportCsv });
-const lookupTicket = functionTool("Look up a ticket");
-/** Definitions to declare up front, by name. */
-function deferredTools(tools: Record<string, AiToolWithJsonSchema>): ToolLoad["tools"] {
-	return toolLoad("unused", tools).tools;
-}
+const loadQueryDb = { toolCallId: "toolu_02", names: ["query_db"] };
+const loadExportCsv = { toolCallId: "toolu_04", names: ["export_csv"] };
+const queryDbDefinition = deferredDefinition("query_db", queryDb);
+const exportCsvDefinition = deferredDefinition("export_csv", exportCsv);
+const lookupTicketDefinition = deferredDefinition("lookup_ticket", lookupTicket);
 
-const beforeLoad: RequestParams = {
+const beforeLoad = {
 	messages: loadConversation.slice(0, 1),
 	tools: { read, load_tools: loadTools },
-};
-const afterFirstLoad: RequestParams = {
+	toolLedger: {
+		declared: [declare("read", read, true), declare("load_tools", loadTools, true)],
+		webSearchBaseline: false,
+		changes: [],
+	},
+} satisfies RequestParams;
+const afterFirstLoad = {
+	...beforeLoad,
 	messages: loadConversation.slice(0, 3),
-	tools: { read, load_tools: loadTools, query_db: queryDb },
-	toolLoads: [loadQueryDb],
-};
-const afterSecondLoad: RequestParams = {
+	tools: { ...beforeLoad.tools, query_db: queryDb },
+	deferred: { definitions: [queryDbDefinition], loads: [loadQueryDb] },
+} satisfies RequestParams;
+const afterSecondLoad = {
+	...afterFirstLoad,
 	messages: loadConversation.slice(0, 7),
-	tools: { read, load_tools: loadTools, query_db: queryDb, export_csv: exportCsv },
-	toolLoads: [loadQueryDb, loadExportCsv],
-};
+	tools: { ...afterFirstLoad.tools, export_csv: exportCsv },
+	deferred: {
+		definitions: [queryDbDefinition, exportCsvDefinition],
+		loads: [loadQueryDb, loadExportCsv],
+	},
+} satisfies RequestParams;
 /** {@link beforeLoad}, {@link afterFirstLoad} and {@link afterSecondLoad} with the rest declared up front. */
 const deferredBeforeLoad: RequestParams = {
 	...beforeLoad,
-	deferredTools: deferredTools({
-		export_csv: exportCsv,
-		lookup_ticket: lookupTicket,
-		query_db: queryDb,
-	}),
+	deferred: {
+		definitions: [exportCsvDefinition, lookupTicketDefinition, queryDbDefinition],
+		loads: [],
+	},
 };
 const deferredAfterFirstLoad: RequestParams = {
 	...afterFirstLoad,
-	deferredTools: deferredTools({ export_csv: exportCsv, lookup_ticket: lookupTicket }),
+	deferred: {
+		definitions: [queryDbDefinition, exportCsvDefinition, lookupTicketDefinition],
+		loads: afterFirstLoad.deferred.loads,
+	},
 };
 const deferredAfterSecondLoad: RequestParams = {
 	...afterSecondLoad,
-	deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
+	deferred: {
+		definitions: [...afterSecondLoad.deferred.definitions, lookupTicketDefinition],
+		loads: afterSecondLoad.deferred.loads,
+	},
 };
 /** {@link afterSecondLoad} with a ledger that adds `write` before the first reply. */
-const ledgerAfterSecondLoad: RequestParams = {
+const ledgerAfterSecondLoad = {
 	...afterSecondLoad,
 	tools: { ...afterSecondLoad.tools, write },
 	toolLedger: {
-		declared: [
-			declare("read", read, true),
-			declare("load_tools", loadTools, true),
-			declare("write", write, false),
-		],
-		webSearchBaseline: false,
+		...afterSecondLoad.toolLedger,
+		declared: [...afterSecondLoad.toolLedger.declared, declare("write", write, false)],
 		changes: [{ messageIndex: 1, add: ["write"], remove: [], define: [] }],
 	},
+} satisfies RequestParams;
+const ledgerDeferredAfterSecondLoad: RequestParams = {
+	...ledgerAfterSecondLoad,
+	deferred: deferredAfterSecondLoad.deferred,
 };
 
 describe("Deferred tools on the wire", () => {
+	const request = (params: RequestParams) =>
+		anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
+
+	it("rejects deferred without a tool ledger, even when empty", async () => {
+		await expect(
+			request({ ...beforeLoad, toolLedger: undefined, deferred: { definitions: [], loads: [] } }),
+		).rejects.toThrow("deferred requires a toolLedger");
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
 	it.each(routes)(
 		"declares each load deferred after the eager tools and references it from its result on $transport",
 		async (route) => {
@@ -1647,8 +1675,11 @@ describe("Deferred tools on the wire", () => {
 		},
 	);
 
-	it("declares loaded tools after the ledger's, outside its active set", async () => {
-		const [request] = await send(anthropicRoute, ledgerAfterSecondLoad);
+	it("declares loaded tools after the ledger's, in definition order rather than load list order", async () => {
+		const [request] = await send(anthropicRoute, {
+			...ledgerAfterSecondLoad,
+			deferred: { ...ledgerAfterSecondLoad.deferred, loads: [loadExportCsv, loadQueryDb] },
+		});
 		expect(toolNames(request.body)).toEqual([
 			"read",
 			"load_tools",
@@ -1665,12 +1696,16 @@ describe("Deferred tools on the wire", () => {
 	});
 
 	it("declares loaded tools after hosted web search", async () => {
-		const [request] = await send(anthropicRoute, { ...afterFirstLoad, webSearchEnabled: true });
+		const [request] = await send(anthropicRoute, {
+			...afterFirstLoad,
+			webSearchEnabled: true,
+			toolLedger: { ...afterFirstLoad.toolLedger, webSearchBaseline: true },
+		});
 		expect(toolNames(request.body)).toEqual(["read", "load_tools", "web_search", "query_db"]);
 	});
 
 	it.each(routes)(
-		"declares deferredTools after every other declaration, unreferenced, on $transport",
+		"declares loadable tools up front, unreferenced, on $transport",
 		async (route) => {
 			const [eager, before, first, second] = await send(
 				route,
@@ -1687,7 +1722,7 @@ describe("Deferred tools on the wire", () => {
 				expect.objectContaining({ name: "query_db", defer_loading: true }),
 			]);
 			expect(withoutFields(before.body, "tools")).toEqual(withoutFields(eager.body, "tools"));
-			// A load moves a name from the deferred declarations to the loaded ones.
+			// A load moves its definition ahead of the remaining loadable tools.
 			expect(toolNames(first.body).slice(eagerTools.length)).toEqual([
 				"query_db",
 				"export_csv",
@@ -1705,11 +1740,8 @@ describe("Deferred tools on the wire", () => {
 		},
 	);
 
-	it("declares deferredTools after a ledger's declarations and loads", async () => {
-		const [request] = await send(anthropicRoute, {
-			...ledgerAfterSecondLoad,
-			deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
-		});
+	it("declares unloaded tools after a ledger's declarations and loaded tools", async () => {
+		const [request] = await send(anthropicRoute, ledgerDeferredAfterSecondLoad);
 		expect(toolNames(request.body)).toEqual([
 			"read",
 			"load_tools",
@@ -1723,102 +1755,162 @@ describe("Deferred tools on the wire", () => {
 		);
 	});
 
-	it("rejects deferredTools it can't declare before sending", async () => {
-		const request = (params: RequestParams) =>
-			anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
+	it("declares and references a loaded tool even when it is unavailable", async () => {
+		const [available, unavailable] = await send(anthropicRoute, afterFirstLoad, {
+			...afterFirstLoad,
+			tools: beforeLoad.tools,
+		});
+		expect(unavailable.raw).toBe(available.raw);
+	});
+
+	it("declares the loaded wording but keeps the callable tool's validator", () => {
+		const inputSchema = jsonSchema(targetSchema, {
+			validate: () => ({ success: true, value: {} }),
+		});
+		const { tools } = projectAnthropicTools(
+			{
+				...afterFirstLoad,
+				tools: {
+					...beforeLoad.tools,
+					query_db: {
+						description: "Query the database, with newer wording",
+						inputSchema,
+					},
+				},
+			},
+			{},
+		);
+		expect(tools?.query_db?.description).toBe("Query the database");
+		expect(asSchema(tools?.query_db?.inputSchema).validate).toBe(inputSchema.validate);
+	});
+
+	it("rejects duplicate definitions, unloaded callable tools and tools the ledger owns", async () => {
 		await expect(
-			request({ ...beforeLoad, deferredTools: deferredTools({ read }) }),
-		).rejects.toThrow('deferredTools lists "read", which tools offers');
-		const { query_db: _queryDb, ...withoutQueryDb } = afterFirstLoad.tools ?? {};
+			request({
+				...beforeLoad,
+				tools: { ...beforeLoad.tools, lookup_ticket: lookupTicket },
+				deferred: { definitions: [lookupTicketDefinition], loads: [] },
+			}),
+		).rejects.toThrow('deferred tool "lookup_ticket" is callable but isn\'t loaded');
 		await expect(
 			request({
 				...afterFirstLoad,
-				tools: withoutQueryDb,
-				deferredTools: deferredTools({ query_db: queryDb }),
+				deferred: {
+					...afterFirstLoad.deferred,
+					definitions: [queryDbDefinition, queryDbDefinition],
+				},
 			}),
-		).rejects.toThrow('deferredTools lists "query_db", which toolLoads loads');
-		const lookup = deferredTools({ lookup_ticket: lookupTicket });
-		await expect(request({ ...beforeLoad, deferredTools: [...lookup, ...lookup] })).rejects.toThrow(
-			'deferredTools lists "lookup_ticket" more than once',
-		);
+		).rejects.toThrow('deferred.definitions lists "query_db" more than once');
+		await expect(
+			request({
+				...afterFirstLoad,
+				toolLedger: {
+					...afterFirstLoad.toolLedger,
+					declared: [...afterFirstLoad.toolLedger.declared, declare("query_db", queryDb, true)],
+				},
+			}),
+		).rejects.toThrow('deferred.definitions lists "query_db", which the toolLedger declares');
 		await expect(
 			request({
 				...ledgerAfterSecondLoad,
-				tools: { read, load_tools: loadTools, query_db: queryDb, export_csv: exportCsv },
+				tools: afterSecondLoad.tools,
 				toolLedger: {
-					declared: [
-						declare("read", read, true),
-						declare("load_tools", loadTools, true),
-						declare("write", write, false),
-					],
-					webSearchBaseline: false,
+					...ledgerAfterSecondLoad.toolLedger,
 					changes: [
-						{ messageIndex: 1, add: ["write"], remove: [], define: [] },
+						...ledgerAfterSecondLoad.toolLedger.changes,
 						{ messageIndex: 3, add: [], remove: ["write"], define: [] },
 					],
 				},
-				deferredTools: deferredTools({ write }),
+				deferred: {
+					...afterSecondLoad.deferred,
+					definitions: [
+						...afterSecondLoad.deferred.definitions,
+						deferredDefinition("write", write),
+					],
+				},
 			}),
-		).rejects.toThrow('deferredTools lists "write", which the toolLedger declares');
-		const webSearch = deferredTools({ web_search: lookupTicket });
+		).rejects.toThrow('deferred.definitions lists "write", which the toolLedger declares');
 		await expect(
-			request({ ...beforeLoad, webSearchEnabled: true, deferredTools: webSearch }),
-		).rejects.toThrow('Cannot attach provider tool "web_search"');
+			request({
+				...afterFirstLoad,
+				tools: { ...beforeLoad.tools, query_db: { ...queryDb, needsApproval: true } },
+			}),
+		).rejects.toThrow('deferred can\'t render "query_db", which has needsApproval');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("rejects deferred declarations that clash with hosted search", async () => {
+		const webSearchDefinitions = [deferredDefinition("web_search", lookupTicket)];
 		await expect(
 			request({
 				...beforeLoad,
 				webSearchEnabled: true,
+				toolLedger: { ...beforeLoad.toolLedger, webSearchBaseline: true },
+				deferred: { definitions: webSearchDefinitions, loads: [] },
+			}),
+		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		await expect(
+			request({
+				...beforeLoad,
+				messages: afterSecondLoad.messages,
 				toolLedger: {
-					declared: [declare("read", read, true), declare("load_tools", loadTools, true)],
-					webSearchBaseline: true,
-					changes: [],
+					...beforeLoad.toolLedger,
+					changes: [
+						{ messageIndex: 1, add: [], remove: [], define: [{ kind: "web_search" }] },
+						{ messageIndex: 7, add: [], remove: ["web_search"], define: [] },
+					],
 				},
-				deferredTools: webSearch,
+				deferred: {
+					definitions: webSearchDefinitions,
+					loads: [{ toolCallId: "toolu_02", names: ["web_search"] }],
+				},
 			}),
 		).rejects.toThrow('Cannot attach provider tool "web_search"');
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 
-	it("rejects loads it can't render before sending", async () => {
-		const request = (params: RequestParams) =>
-			anthropicRoute.client().chat({ model: anthropicRoute.model, cancellationToken, ...params });
-		// One declaration owner per name.
+	it("rejects loads with repeated IDs, no names, or repeated or undefined names", async () => {
+		const { deferred } = afterSecondLoad;
 		await expect(
 			request({
-				...afterFirstLoad,
-				toolLedger: {
-					declared: [
-						declare("read", read, true),
-						declare("load_tools", loadTools, true),
-						declare("query_db", queryDb, true),
-					],
-					webSearchBaseline: false,
-					changes: [],
+				...afterSecondLoad,
+				deferred: { ...deferred, loads: [loadQueryDb, { ...loadQueryDb, toolCallId: "toolu_04" }] },
+			}),
+		).rejects.toThrow('deferred.loads loads "query_db" more than once');
+		await expect(
+			request({
+				...afterSecondLoad,
+				deferred: {
+					...deferred,
+					loads: [loadQueryDb, { ...loadExportCsv, toolCallId: "toolu_02" }],
 				},
 			}),
-		).rejects.toThrow('toolLoads loads "query_db", which the toolLedger declares');
-		// The loading result must be exactly one tool result.
+		).rejects.toThrow('deferred.loads lists tool result "toolu_02" more than once');
 		await expect(
-			request({ ...afterFirstLoad, toolLoads: [toolLoad("toolu_99", { query_db: queryDb })] }),
-		).rejects.toThrow('tool result "toolu_99", which matches 0 tool results');
+			request({
+				...afterSecondLoad,
+				deferred: { ...deferred, loads: [loadQueryDb, { ...loadExportCsv, names: [] }] },
+			}),
+		).rejects.toThrow('deferred.loads lists tool result "toolu_04" with no tools');
+		await expect(
+			request({
+				...afterSecondLoad,
+				deferred: { ...deferred, loads: [loadQueryDb, { ...loadExportCsv, names: ["unknown"] }] },
+			}),
+		).rejects.toThrow('deferred.loads loads "unknown", which deferred.definitions does not list');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("requires exactly one client tool result for each load", async () => {
+		await expect(request({ ...afterFirstLoad, messages: beforeLoad.messages })).rejects.toThrow(
+			'tool result "toolu_02", which matches 0 tool results',
+		);
 		await expect(
 			request({
 				...afterFirstLoad,
 				messages: [...afterFirstLoad.messages, ...toolExchange("toolu_02", "read", "data.csv")],
 			}),
 		).rejects.toThrow('tool result "toolu_02", which matches 2 tool results');
-		await expect(
-			request({
-				...afterSecondLoad,
-				toolLoads: [loadQueryDb, toolLoad("toolu_04", { query_db: queryDb })],
-			}),
-		).rejects.toThrow('toolLoads loads "query_db" more than once');
-		await expect(
-			request({ ...afterSecondLoad, toolLoads: [loadQueryDb, toolLoad("toolu_02", {})] }),
-		).rejects.toThrow('toolLoads lists tool result "toolu_02" more than once');
-		await expect(
-			request({ ...afterFirstLoad, toolLoads: [toolLoad("toolu_02", {})] }),
-		).rejects.toThrow('toolLoads lists tool result "toolu_02" with no tools');
 		// A loading result can't share its ID with a provider-executed result.
 		await expect(
 			request({
@@ -1839,15 +1931,31 @@ describe("Deferred tools on the wire", () => {
 				],
 			}),
 		).rejects.toThrow('tool result "toolu_02", which a provider-executed tool result also uses');
-		// A loaded `web_search` meets hosted search.
-		await expect(
-			request({
-				...beforeLoad,
-				messages: loadConversation.slice(0, 3),
-				webSearchEnabled: true,
-				toolLoads: [toolLoad("toolu_02", { web_search: lookupTicket })],
-			}),
-		).rejects.toThrow('Cannot attach provider tool "web_search"');
+		expect(fetchCapture.calls).toHaveLength(0);
+	});
+
+	it("rejects loads matched to unsuccessful tool results", async () => {
+		const outputs: ToolResultPart["output"][] = [
+			{ type: "error-text", value: "Unable to load" },
+			{ type: "error-json", value: { error: "Unable to load" } },
+			{ type: "execution-denied", reason: "User denied the load" },
+		];
+		for (const output of outputs) {
+			await expect(
+				request({
+					...afterFirstLoad,
+					messages: [
+						...afterFirstLoad.messages.slice(0, 2),
+						{
+							role: "tool",
+							content: [
+								{ type: "tool-result", toolCallId: "toolu_02", toolName: "load_tools", output },
+							],
+						},
+					],
+				}),
+			).rejects.toThrow(`tool result "toolu_02", whose output is ${output.type}, not a load`);
+		}
 		expect(fetchCapture.calls).toHaveLength(0);
 	});
 });
@@ -1858,14 +1966,7 @@ describe("Deferred tools on the wire", () => {
 
 const GOLDEN_DIR = join(__dirname, "goldens", "anthropic-tool-changes");
 
-const GOLDEN_CASES = [
-	"noLedger",
-	"ledger",
-	"loads",
-	"ledgerLoads",
-	"deferred",
-	"ledgerDeferred",
-] as const;
+const GOLDEN_CASES = ["noLedger", "ledger", "ledgerLoads", "ledgerDeferred"] as const;
 type GoldenCase = (typeof GOLDEN_CASES)[number];
 
 interface GoldenRequest {
@@ -1882,13 +1983,8 @@ interface Golden {
 const goldenCases: Record<GoldenCase, RequestParams> = {
 	noLedger: { messages: secondTurn.messages, tools: secondTurn.tools },
 	ledger: secondTurn,
-	loads: afterSecondLoad,
 	ledgerLoads: ledgerAfterSecondLoad,
-	deferred: deferredAfterFirstLoad,
-	ledgerDeferred: {
-		...ledgerAfterSecondLoad,
-		deferredTools: deferredTools({ lookup_ticket: lookupTicket }),
-	},
+	ledgerDeferred: ledgerDeferredAfterSecondLoad,
 };
 
 function goldenPath(transport: ClaudeTransport): string {
@@ -1934,16 +2030,14 @@ function goldenMismatch(
 
 describe.each(routes)("$transport golden bodies", (route) => {
 	it("match the golden stored with its rendering revision", async () => {
-		const [noLedger, ledger, loads, ledgerLoads, deferred, ledgerDeferred] = await send(
+		const [noLedger, ledger, ledgerLoads, ledgerDeferred] = await send(
 			route,
 			...GOLDEN_CASES.map((goldenCase) => goldenCases[goldenCase]),
 		);
 		const captured: Record<GoldenCase, WireRequest> = {
 			noLedger,
 			ledger,
-			loads,
 			ledgerLoads,
-			deferred,
 			ledgerDeferred,
 		};
 		const revision = renderingRevision(route.transport, route.model);
@@ -1977,9 +2071,7 @@ describe.each(routes)("$transport golden bodies", (route) => {
 		);
 		expect(toolChangeBetas(captured.noLedger)).toEqual([]);
 		expect(toolChangeBetas(captured.ledger)).toEqual(TOOL_CHANGE_BETAS);
-		expect(toolChangeBetas(captured.loads)).toEqual([]);
 		expect(toolChangeBetas(captured.ledgerLoads)).toEqual(TOOL_CHANGE_BETAS);
-		expect(toolChangeBetas(captured.deferred)).toEqual([]);
 		expect(toolChangeBetas(captured.ledgerDeferred)).toEqual(TOOL_CHANGE_BETAS);
 	});
 });

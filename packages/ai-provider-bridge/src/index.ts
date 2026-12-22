@@ -45,14 +45,13 @@ export type {
 // ModelClient interface and shared params type
 export type {
 	ChatRequestMetadata,
+	DeferredToolDefinition,
 	ModelClient,
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerChange,
 	ToolLedgerDeclaration,
 	ToolLedgerDefinition,
-	ToolLoad,
-	ToolLoadDefinition,
 } from "./model-clients/ModelClient";
 
 // Claude rendering of tool-set changes: where a change may go, and the

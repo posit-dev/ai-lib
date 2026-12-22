@@ -90,20 +90,10 @@ export interface ToolLedger {
 }
 
 /** A deferred tool's definition, in the wording to declare it with. */
-export interface ToolLoadDefinition {
+export interface DeferredToolDefinition {
 	name: string;
 	description: string;
 	inputSchema: JSONSchema7;
-}
-
-/**
- * The tools one loading tool result loaded. `toolCallId` must name exactly one
- * tool result in `ModelClientChatParams.messages`, in a `tool` message, whose
- * output is not an error or a denial.
- */
-export interface ToolLoad {
-	toolCallId: string;
-	tools: readonly ToolLoadDefinition[];
 }
 
 /**
@@ -124,33 +114,29 @@ export interface ModelClientChatParams {
 	/**
 	 * Declarations and changes behind `tools`, for routes that render tool-set
 	 * changes in place (Claude routes). Its active set must equal `tools` less
-	 * the names `toolLoads` loads, and
-	 * each `tools` entry may carry only a description and an input schema
-	 * (Claude routes reject anything else, such as `execute`). Other routes
-	 * ignore it.
+	 * the names in `deferred.loads`. Each `tools` entry may carry only a
+	 * description, an input schema and `type: "function"` (Claude routes
+	 * reject anything else, such as `execute`). Other routes ignore it.
 	 */
 	toolLedger?: ToolLedger;
 	/**
-	 * Tools loaded mid-conversation, per loading tool result, in load order.
-	 * `tools` stays the full callable set, loaded tools included, so a client
-	 * that ignores this sends them eagerly and is still correct. Claude routes
-	 * declare each loaded tool deferred, in its loaded wording (validated by the
-	 * `tools` entry of the same name, if any), after the eager and ledger
-	 * declarations, and send the loading tool result as its references only:
-	 * that result's output is not sent, so callers put nothing the model needs
-	 * there. Each entry loads at least one tool. A name may be loaded once,
-	 * never by a tool the ledger declares; the ledger's active set excludes
-	 * loaded names. Absent or empty means no loads.
+	 * Deferred declarations and the tool results that load them. Claude routes
+	 * require `toolLedger` and append these declarations to the ledger's, with
+	 * no shared names. `tools` stays the full callable set: a deferred tool in
+	 * `tools` must be loaded, but a loaded tool can be unavailable. Other routes
+	 * ignore this field.
 	 */
-	toolLoads?: readonly ToolLoad[];
-	/**
-	 * Tools to declare deferred but not callable: not in `tools`, not loaded and
-	 * not declared by the ledger. Claude routes declare them after every other
-	 * declaration, in this order, so the conversation's first load doesn't add
-	 * its first deferred declaration and miss the cache. Other routes ignore
-	 * it. Absent or empty means none.
-	 */
-	deferredTools?: readonly ToolLoadDefinition[];
+	deferred?: {
+		/** Every deferred declaration, once, in wire order: loaded in first-load order, then the rest by name. */
+		definitions: readonly DeferredToolDefinition[];
+		/**
+		 * Each entry replaces one successful client tool result's output with
+		 * references to its names, in order. Each name must be defined and loaded
+		 * only once. Omit loads with no names; put nothing the model needs in a
+		 * replaced result's output.
+		 */
+		loads: readonly { toolCallId: string; names: readonly string[] }[];
+	};
 	/** Cancellation token. */
 	cancellationToken: CancellationToken;
 	/** Thinking/reasoning effort level. */
