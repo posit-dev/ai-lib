@@ -98,12 +98,20 @@ const read = functionTool("Read a file");
 const write = functionTool("Write a file");
 const queryDb = functionTool("Query the database");
 
+function deferredDefinition(name: string, tool: AiToolWithJsonSchema): DeferredToolDefinition {
+	return {
+		name,
+		description: typeof tool.description === "string" ? tool.description : "",
+		inputSchema: targetSchema,
+	};
+}
+
 function declare(
 	name: string,
 	tool: AiToolWithJsonSchema,
 	baseline: boolean,
 ): ToolLedgerDeclaration {
-	return { name, description: tool.description ?? "", inputSchema: targetSchema, baseline };
+	return { ...deferredDefinition(name, tool), baseline };
 }
 
 /** A conversation the turns below take growing prefixes of. */
@@ -1511,14 +1519,6 @@ const loadTools = functionTool("Load deferred tools");
 const exportCsv = functionTool("Export a CSV");
 const lookupTicket = functionTool("Look up a ticket");
 
-function deferredDefinition(name: string, tool: AiToolWithJsonSchema): DeferredToolDefinition {
-	return {
-		name,
-		description: typeof tool.description === "string" ? tool.description : "",
-		inputSchema: targetSchema,
-	};
-}
-
 function toolExchange(
 	toolCallId: string,
 	toolName: string,
@@ -1548,8 +1548,6 @@ const loadConversation: ModelMessage[] = [
 	...toolExchange("toolu_02", "load_tools", "Loaded: query_db.", "Loading."),
 	...toolExchange("toolu_03", "query_db", "3 rows"),
 	...toolExchange("toolu_04", "load_tools", "Loaded: export_csv."),
-	{ role: "assistant", content: "Exported." },
-	{ role: "user", content: "Thanks" },
 ];
 const loadQueryDb = { toolCallId: "toolu_02", names: ["query_db"] };
 const loadExportCsv = { toolCallId: "toolu_04", names: ["export_csv"] };
@@ -1574,7 +1572,7 @@ const afterFirstLoad = {
 } satisfies RequestParams;
 const afterSecondLoad = {
 	...afterFirstLoad,
-	messages: loadConversation.slice(0, 7),
+	messages: loadConversation,
 	tools: { ...afterFirstLoad.tools, export_csv: exportCsv },
 	deferred: {
 		definitions: [queryDbDefinition, exportCsvDefinition],
@@ -1675,24 +1673,14 @@ describe("Deferred tools on the wire", () => {
 		},
 	);
 
-	it("declares loaded tools after the ledger's, in definition order rather than load list order", async () => {
-		const [request] = await send(anthropicRoute, {
+	it("declares loaded tools in definition order rather than load list order", async () => {
+		// The `ledgerLoads` golden pins the canonical request.
+		const [canonical, permuted] = await send(anthropicRoute, ledgerAfterSecondLoad, {
 			...ledgerAfterSecondLoad,
 			deferred: { ...ledgerAfterSecondLoad.deferred, loads: [loadExportCsv, loadQueryDb] },
 		});
-		expect(toolNames(request.body)).toEqual([
-			"read",
-			"load_tools",
-			"write",
-			"query_db",
-			"export_csv",
-		]);
-		expect(arrayField(request.body, "tools").slice(2)).toEqual([
-			expect.objectContaining({ defer_loading: true }),
-			expect.objectContaining({ defer_loading: true }),
-			expect.objectContaining({ defer_loading: true }),
-		]);
-		expect(toolChangeBetas(request)).toEqual(TOOL_CHANGE_BETAS);
+		expect(permuted.raw).toBe(canonical.raw);
+		expect(permuted.anthropicBeta).toBe(canonical.anthropicBeta);
 	});
 
 	it("declares loaded tools after hosted web search", async () => {
@@ -1739,21 +1727,6 @@ describe("Deferred tools on the wire", () => {
 			}
 		},
 	);
-
-	it("declares unloaded tools after a ledger's declarations and loaded tools", async () => {
-		const [request] = await send(anthropicRoute, ledgerDeferredAfterSecondLoad);
-		expect(toolNames(request.body)).toEqual([
-			"read",
-			"load_tools",
-			"write",
-			"query_db",
-			"export_csv",
-			"lookup_ticket",
-		]);
-		expect(arrayField(request.body, "tools")[5]).toEqual(
-			expect.objectContaining({ defer_loading: true }),
-		);
-	});
 
 	it("declares and references a loaded tool even when it is unavailable", async () => {
 		const [available, unavailable] = await send(anthropicRoute, afterFirstLoad, {

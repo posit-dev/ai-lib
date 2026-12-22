@@ -30,7 +30,6 @@ import type {
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerChange,
-	ToolLedgerDeclaration,
 	ToolLedgerDefinition,
 } from "./ModelClient";
 import { mergeProviderTools } from "./provider-tools";
@@ -258,9 +257,10 @@ export function projectAnthropicTools(
 	const tools: Record<string, AiToolWithJsonSchema> = Object.fromEntries([
 		...ledger.declared.map((declaration) => [
 			declaration.name,
-			wireTool(
+			wireDeclaration(
 				declaration,
 				Object.hasOwn(activeTools, declaration.name) ? activeTools[declaration.name] : undefined,
+				!declaration.baseline,
 			),
 		]),
 		...(deferred?.tools ?? []),
@@ -326,7 +326,7 @@ function renderDeferred(
 		}
 		names.add(name);
 	}
-	const references = new Map<string, readonly string[]>();
+	const references = new Map<string, { names: readonly string[]; count: number }>();
 	const loaded = new Set<string>();
 	for (const load of deferred.loads) {
 		if (references.has(load.toolCallId)) {
@@ -344,7 +344,7 @@ function renderDeferred(
 			}
 			loaded.add(name);
 		}
-		references.set(load.toolCallId, load.names);
+		references.set(load.toolCallId, { names: load.names, count: 0 });
 	}
 
 	const tools = deferred.definitions.map((definition): [string, AiToolWithJsonSchema] => {
@@ -356,10 +356,9 @@ function renderDeferred(
 			}
 			rejectUnsupportedFields("deferred", name, live);
 		}
-		return [name, wireDeclaration(definition, live?.inputSchema.validate, true)];
+		return [name, wireDeclaration(definition, live, true)];
 	});
 
-	const matches = new Map<string, number>();
 	const projectMessage = (message: ModelMessage): ModelMessage => {
 		if (message.role === "assistant" && typeof message.content !== "string") {
 			for (const part of message.content) {
@@ -376,19 +375,18 @@ function renderDeferred(
 		}
 		let changed = false;
 		const content = message.content.map((part) => {
-			const toolNames = part.type === "tool-result" ? references.get(part.toolCallId) : undefined;
-			if (part.type !== "tool-result" || toolNames === undefined) {
+			const reference = part.type === "tool-result" ? references.get(part.toolCallId) : undefined;
+			if (part.type !== "tool-result" || reference === undefined) {
 				return part;
 			}
-			matches.set(part.toolCallId, (matches.get(part.toolCallId) ?? 0) + 1);
+			reference.count++;
 			changed = true;
-			return { ...part, output: withToolReferences(part.toolCallId, part.output, toolNames) };
+			return { ...part, output: withToolReferences(part.toolCallId, part.output, reference.names) };
 		});
 		return changed ? { ...message, content } : message;
 	};
 	const projected = references.size > 0 ? messages.map(projectMessage) : messages;
-	for (const toolCallId of references.keys()) {
-		const count = matches.get(toolCallId) ?? 0;
+	for (const [toolCallId, { count }] of references) {
 		if (count !== 1) {
 			throw new Error(
 				`deferred.loads names tool result "${toolCallId}", which matches ${count} tool results ` +
@@ -442,23 +440,18 @@ function withHostedTools(
 	return Object.keys(hostedTools).length > 0 ? mergeProviderTools(tools, hostedTools) : tools;
 }
 
-/** The declared wording, validated by the live tool, or not at all once withdrawn. */
-function wireTool(
-	declaration: ToolLedgerDeclaration,
-	live: AiToolWithJsonSchema | undefined,
-): AiToolWithJsonSchema {
-	return wireDeclaration(declaration, live?.inputSchema.validate, !declaration.baseline);
-}
-
-/** A Claude function declaration, with `deferLoading` when `deferred`. */
+/**
+ * A Claude function declaration in the declared wording, validated by the live
+ * tool, or not at all without one. `deferred` sets `deferLoading`.
+ */
 function wireDeclaration(
 	declaration: Pick<DeferredToolDefinition, "description" | "inputSchema">,
-	validate: AiToolWithJsonSchema["inputSchema"]["validate"],
+	live: AiToolWithJsonSchema | undefined,
 	deferred: boolean,
 ): AiToolWithJsonSchema {
 	return {
 		description: declaration.description,
-		inputSchema: jsonSchema(declaration.inputSchema, { validate }),
+		inputSchema: jsonSchema(declaration.inputSchema, { validate: live?.inputSchema.validate }),
 		...(deferred && { providerOptions: { anthropic: { deferLoading: true } } }),
 	};
 }
