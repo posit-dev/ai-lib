@@ -39,7 +39,7 @@ ai-lib/
 │   └── ai-credentials/       # credential types + shaping + generic KV store
 ├── typechecks/               # cross-package compile-time shape guards
 ├── memory-bank/              # repo-wide architectural documentation
-├── .github/workflows/        # ci.yml, release.yml
+├── .github/workflows/        # ci.yml
 └── tsconfig.base.json        # shared compiler options
 ```
 
@@ -59,10 +59,6 @@ Target a single workspace with `-w`, e.g. `npm run build -w ai-provider-bridge`,
 ## Shape guard
 
 `typechecks/shape-guard.typecheck.ts` holds compile-time-only assertions (type-checked, never emitted) that keep `ai-config`'s vocabulary compatible with `ai-provider-bridge` without an import edge: matching provider IDs, model-override fields ⊆ `ModelInfo`, and compatible protocol/client-kind enums. It runs as part of the root `npm run check-types`. See [`typechecks/README.md`](typechecks/README.md).
-
-## Releasing
-
-`ai-provider-bridge` is published as a tag-driven GitHub Release tarball: pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and `npm pack`s the bridge and attaches the `.tgz`. `ai-config` and `ai-credentials` are consumed via the submodule/workspace, not released as tarballs. See [`CLAUDE.md`](CLAUDE.md) for the full release procedure.
 
 ## Documentation
 

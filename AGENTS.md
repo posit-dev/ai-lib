@@ -107,32 +107,6 @@ the table's lookup, precedence and fallback once.
   behavior changes, run `npm run test:build-coordinator -w ai-provider-bridge`
   after a full build.
 
-## Releasing
-
-Hosts build all three packages from source through the submodule. Only
-`ai-provider-bridge` is released, as a tarball on a GitHub Release. esbuild
-bundles `ai-config` and `ai-credentials` into its `dist/` (they are deliberately
-absent from the build coordinator's `externalDeps`), so its runtime is
-self-contained. The tarball still declares `"*"` dependencies on both and its
-`.d.ts` files reference them, so it isn't a standalone registry install.
-
-Pushing a `v*` tag triggers `.github/workflows/release.yml`, which builds and
-packs the bridge and creates a release with notes generated from merged PRs.
-Pushing `main` alone does nothing. If the release already exists, the workflow
-replaces the tarball and keeps the old notes. Land changes through PRs so they
-appear in the notes.
-
-```bash
-npm version 0.0.11 -w ai-provider-bridge --no-git-tag-version
-git add packages/ai-provider-bridge/package.json package-lock.json
-git commit -m "Version 0.0.11"
-git tag v0.0.11
-git push origin main
-git push origin v0.0.11
-```
-
-Verify with `gh run watch` or `gh release view v0.0.11`.
-
 ## Memory bank
 
 `memory-bank/` documents all three packages. Read the relevant documents before
