@@ -50,7 +50,7 @@ vi.mock("../ai-sdk-helpers.js", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 	suppressAiSdkDefaultErrorLogging: vi.fn(),
 }));
-vi.mock("../tool-call-ids", () => ({
+vi.mock("../../tool-call-ids.js", () => ({
 	streamTextAnthropicWire: vi.fn(() => ({ stream: {} })),
 }));
 
