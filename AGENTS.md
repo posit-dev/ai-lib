@@ -22,8 +22,9 @@ source as `"*"` workspace dependencies.
   depends on `ai-config` and `ai-credentials`, which depend on no sibling.
 - Only `ai-provider-bridge/positron` and `ai-credentials/positron` may import
   `vscode`. Inject other platform-specific behavior (see
-  `LocalProviderManager`). No `ai-config` entry imports `vscode`; legacy
-  Positron settings arrive through injected loader options.
+  `LocalProviderManager`). Bridge lint rejects a `vscode` import outside
+  `src/positron/`. No `ai-config` entry imports `vscode`; legacy Positron
+  settings arrive through injected loader options.
 - `ai-config` and `ai-config/jsonc` stay free of Node FS APIs. Filesystem I/O
   lives in `ai-config/node`.
 - In `ai-credentials`, `/types` stays browser-safe, `/store` imports no sibling,
@@ -65,11 +66,17 @@ npm run lint
 npm run format         # oxfmt; format:check to verify
 ```
 
+Every package builds with `tsc -b`. The bridge's `tsconfig.json` references the
+other two, so building it alone also builds them. `tsc` trusts `.tsbuildinfo`, so
+to rebuild a deleted `dist/`, run `npm run clean` first.
+
 `ai-config`'s prebuild regenerates `providers.schema.json` from the Zod schemas.
-Don't edit it by hand.
+Building only the bridge skips it. Don't edit the file by hand.
 
 ## Code conventions
 
+- Give relative imports explicit `.js` or `/index.js` specifiers, including
+  `vi.mock` and `import()` in tests, which `tsc` doesn't check.
 - Use strict TypeScript. Avoid `as` casts unless absolutely necessary.
 - Read every user-editable JSONC config file through `ai-config`'s internal
   `src/node/parse-jsonc.ts`. Keep `JSON.parse` for machine-supplied payloads,
@@ -92,9 +99,9 @@ pricing or ID normalization, don't add a test that copies its values back. Test
 the table's lookup, precedence and fallback once.
 
 - Put tests in `src/**/__tests__/` with their domain and shared fixtures in the
-  package's `tests/helpers/`. Keep configuration, storage, credential, provider,
-  wire and build-process contracts in separate suites. Helpers handle setup and
-  cleanup without embedding expected behavior or shared mutable state.
+  package's `tests/helpers/`. Keep configuration, storage, credential, provider
+  and wire contracts in separate suites. Helpers handle setup and cleanup
+  without embedding expected behavior or shared mutable state.
 - Wait on readiness signals, events, injected timing seams or `vi.waitFor`, not
   sleeps. Keep representative real filesystem, watcher, permission, lock and
   process tests.
@@ -103,9 +110,7 @@ the table's lookup, precedence and fallback once.
 - Require empty stderr and no unexpected Vitest `stdout |` or `stderr |`
   sections. Capture and assert intentional output locally.
 - Run the affected workspace tests, `npm run check-types` and
-  `npm run format:check`, plus bridge lint when relevant. When build coordinator
-  behavior changes, run `npm run test:build-coordinator -w ai-provider-bridge`
-  after a full build.
+  `npm run format:check`, plus bridge lint when relevant.
 
 ## Memory bank
 

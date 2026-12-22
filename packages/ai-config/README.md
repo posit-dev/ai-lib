@@ -347,7 +347,7 @@ schema failures salvage valid siblings. Serialized environment fragments remain 
 
 ```bash
 npm install
-npm run build           # tsc (prebuild regenerates providers.schema.json from the Zod schemas)
+npm run build           # tsc -b (prebuild regenerates providers.schema.json from the Zod schemas)
 npm run generate-schema # regenerate providers.schema.json on demand
 npm run check-types     # tsc --noEmit
 npm run test            # vitest

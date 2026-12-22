@@ -536,8 +536,7 @@ External builds alias provider files to their `-external` variants via the consu
 
 ```bash
 npm install
-npm run build          # Bundled build (esbuild + declaration emit)
-npm run build:unbundled # tsc only (for debugging)
+npm run build          # tsc -b (also builds ai-config and ai-credentials)
 npm run check-types    # Type check without emit
 npm run test           # Run tests (vitest)
 npm run test:watch     # Watch mode

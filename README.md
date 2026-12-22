@@ -34,7 +34,7 @@ ai-config ──► ai-provider-bridge ◄── ai-credentials
 ```
 ai-lib/
 ├── packages/
-│   ├── ai-provider-bridge/   # LLM provider infra (esbuild-bundled; vscode peer dep)
+│   ├── ai-provider-bridge/   # LLM provider infra (vscode peer dep)
 │   ├── ai-config/            # providers.json schema + resolution pipeline (zod)
 │   └── ai-credentials/       # credential types + shaping + generic KV store
 ├── typechecks/               # cross-package compile-time shape guards
@@ -47,7 +47,7 @@ ai-lib/
 
 ```bash
 npm install            # install all workspaces
-npm run build          # build all packages (ai-config builds before ai-provider-bridge)
+npm run build          # tsc -b in every package (ai-config builds before ai-provider-bridge)
 npm run check-types    # per-package tsc --noEmit + the cross-package shape guard
 npm run test           # vitest across all packages
 npm run lint           # lint across packages
