@@ -135,6 +135,12 @@
                 "name": "vscode",
                 "message": "Only src/positron/ may import vscode."
               }
+            ],
+            "patterns": [
+              {
+                "group": ["**/positron/**"],
+                "message": "Only src/positron/ may import it, because it loads vscode."
+              }
             ]
           }
         ]

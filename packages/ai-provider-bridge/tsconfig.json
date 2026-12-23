@@ -9,6 +9,6 @@
     "types": ["node", "positron-vscode"]
   },
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "**/*.test.ts"],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/__tests__/**"],
   "references": [{ "path": "../ai-config" }, { "path": "../ai-credentials" }]
 }
