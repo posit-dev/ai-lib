@@ -38,12 +38,6 @@ export interface GoogleVertexProviderStatusUpdate {
 			commandId: string;
 		};
 	};
-	/**
-	 * Set when a sign-in check (before a send or after a failed turn) produced the update rather
-	 * than model discovery. Hosts re-show the prompt even if it was already shown or dismissed, and
-	 * must not count the update as discovery evidence (e.g. as a reconnect verification verdict).
-	 */
-	userInitiated?: true;
 }
 
 /**
@@ -156,10 +150,10 @@ export type GoogleVertexSignInCheck =
 
 /**
  * Mint a Vertex access token and report whether the user must sign in again. Publishes nothing:
- * on `sign-in-required` the result carries the `adc_expired` status update (the model list's copy,
- * flagged `userInitiated`) for the caller to deliver to its status callbacks. Any other failure,
- * including other auth errors (a missing or rejected key file, rejected inline credentials), is
- * `unknown`. A brokered token is returned as-is by minting, so it is `ok` without being validated.
+ * on `sign-in-required` the result carries the `adc_expired` status update (matching model
+ * discovery) for the caller to deliver to its status callbacks. Any other failure, including other
+ * auth errors (a missing or rejected key file, rejected inline credentials), is `unknown`. A
+ * brokered token is returned as-is by minting, so it is `ok` without being validated.
  * `credentialEnvironment` is the same captured environment the client factory receives
  * (undefined reads `process.env`).
  */
@@ -187,7 +181,7 @@ export async function checkGoogleVertexSignIn(
 		}
 		return {
 			status: "sign-in-required",
-			update: { ...vertexAuthErrorUpdate(providerId, guidance), userInitiated: true },
+			update: vertexAuthErrorUpdate(providerId, guidance),
 		};
 	}
 }

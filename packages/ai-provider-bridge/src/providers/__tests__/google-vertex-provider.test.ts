@@ -23,6 +23,7 @@ vi.mock("google-auth-library", () => ({
 
 import {
 	describeGoogleVertexCredentialSource,
+	mintGoogleVertexAccessToken,
 	resolveGoogleVertexAccessToken,
 } from "../../google-vertex-credentials.js";
 import {
@@ -377,10 +378,12 @@ describe("registerGoogleVertexProvider", () => {
 		});
 
 		expect(models).toHaveLength(2);
-		expect(authMocks.googleAuth).toHaveBeenCalledWith({
-			scopes: ["https://www.googleapis.com/auth/cloud-platform"],
-			keyFilename: "/secrets/service-account.json",
-		});
+		expect(authMocks.googleAuth).toHaveBeenCalledWith(
+			expect.objectContaining({
+				scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+				keyFilename: "/secrets/service-account.json",
+			}),
+		);
 		expect(mockLogger.info).toHaveBeenCalledWith(
 			expect.stringContaining(
 				"[GoogleVertex] Using Application Default Credentials from GOOGLE_APPLICATION_CREDENTIALS (/secrets/service-account.json",
@@ -746,6 +749,26 @@ describe("resolveGoogleVertexAccessToken", () => {
 			expect.not.objectContaining({ credentials: expect.anything() }),
 		);
 	});
+
+	it("passes a projectId to GoogleAuth for both ADC and inline credentials to skip project discovery", async () => {
+		authMocks.getAccessToken.mockResolvedValue({ token: "tok" });
+
+		await mintGoogleVertexAccessToken({ kind: "adc", keyFilename: undefined });
+		expect(authMocks.googleAuth).toHaveBeenLastCalledWith(
+			expect.objectContaining({ projectId: expect.stringMatching(/\S+/) }),
+		);
+
+		await mintGoogleVertexAccessToken({
+			kind: "inline",
+			serviceAccount: {
+				client_email: inlineEnv.GOOGLE_CLIENT_EMAIL,
+				private_key: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
+			},
+		});
+		expect(authMocks.googleAuth).toHaveBeenLastCalledWith(
+			expect.objectContaining({ projectId: expect.stringMatching(/\S+/) }),
+		);
+	});
 });
 
 describe("checkGoogleVertexSignIn", () => {
@@ -766,20 +789,19 @@ describe("checkGoogleVertexSignIn", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("requires sign-in when ADC is expired, returning a userInitiated adc_expired update", async () => {
+	it("requires sign-in when ADC is expired, returning an adc_expired update", async () => {
 		authMocks.getAccessToken.mockRejectedValueOnce(new Error("invalid_grant"));
 
 		const result = await checkGoogleVertexSignIn("custom-vertex", credentials, mockLogger, {});
 
 		expect(result).toEqual({
 			status: "sign-in-required",
-			update: expect.objectContaining({
+			update: {
 				providerId: "custom-vertex",
 				authMethodId: "google-cloud",
 				status: "auth_error",
 				error: expect.objectContaining({ code: "adc_expired" }),
-				userInitiated: true,
-			}),
+			},
 		});
 	});
 

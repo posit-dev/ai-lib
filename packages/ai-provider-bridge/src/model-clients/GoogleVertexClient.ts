@@ -186,7 +186,13 @@ export class GoogleVertexClient implements ModelClient {
 		isAnthropic: boolean,
 		session: string | undefined,
 	): LanguageModelV4 {
-		const googleAuthOptions = googleVertexAuthOptions(this.config.credentialSource);
+		// Pass projectId so GoogleAuth skips gcloud/metadata project discovery;
+		// @ai-sdk/google-vertex merges project automatically on the Gemini route,
+		// while @ai-sdk/google-vertex/anthropic forwards googleAuthOptions as-is.
+		const googleAuthOptions = {
+			projectId: this.config.project,
+			...googleVertexAuthOptions(this.config.credentialSource),
+		};
 
 		const location = isAnthropic ? "global" : getEffectiveLocation(modelId, this.config.location);
 
