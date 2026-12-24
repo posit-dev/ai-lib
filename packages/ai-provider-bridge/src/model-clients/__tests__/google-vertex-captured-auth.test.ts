@@ -54,7 +54,10 @@ describe("GoogleVertexClient captured authentication", () => {
 		expect(mocks.createVertex).toHaveBeenCalledWith(
 			expect.objectContaining({
 				project: "project-id",
-				googleAuthOptions: { keyFilename: "/secrets/service-account.json" },
+				googleAuthOptions: {
+					projectId: "project-id",
+					keyFilename: "/secrets/service-account.json",
+				},
 			}),
 		);
 	});
@@ -86,7 +89,10 @@ describe("GoogleVertexClient captured authentication", () => {
 		expect(mocks.createVertex).toHaveBeenCalledWith(
 			expect.objectContaining({
 				project: "project-id",
-				googleAuthOptions: { keyFilename: "/secrets/service-account.json" },
+				googleAuthOptions: {
+					projectId: "project-id",
+					keyFilename: "/secrets/service-account.json",
+				},
 			}),
 		);
 	});
@@ -122,6 +128,7 @@ describe("GoogleVertexClient captured authentication", () => {
 
 		const expectedAuth = {
 			googleAuthOptions: {
+				projectId: "project-id",
 				credentials: {
 					client_email: "sa@project-id.iam.gserviceaccount.com",
 					private_key: "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----",
@@ -160,7 +167,45 @@ describe("GoogleVertexClient captured authentication", () => {
 		});
 
 		expect(mocks.createVertex).toHaveBeenLastCalledWith(
-			expect.objectContaining({ googleAuthOptions: { authClient: expect.anything() } }),
+			expect.objectContaining({
+				googleAuthOptions: { projectId: "project-id", authClient: expect.anything() },
+			}),
+		);
+	});
+
+	it("passes projectId in googleAuthOptions on both Gemini and Anthropic routes", async () => {
+		const client = new GoogleVertexClient({
+			project: "my-vertex-project",
+			location: "us-central1",
+			credentialSource: { kind: "adc", keyFilename: undefined },
+		});
+		const cancellationToken = {
+			isCancellationRequested: false,
+			onCancellationRequested: () => ({ dispose() {} }),
+		};
+		const messages = [
+			{ role: "user" as const, content: [{ type: "text" as const, text: "hello" }] },
+		];
+
+		await client.chat({ model: "gemini-2.5-pro", messages, cancellationToken });
+		await client.chat({
+			model: "claude-sonnet-4-6",
+			protocol: "anthropic-messages",
+			messages,
+			cancellationToken,
+		});
+
+		expect(mocks.createVertex).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				project: "my-vertex-project",
+				googleAuthOptions: expect.objectContaining({ projectId: "my-vertex-project" }),
+			}),
+		);
+		expect(mocks.createVertexAnthropic).toHaveBeenLastCalledWith(
+			expect.objectContaining({
+				project: "my-vertex-project",
+				googleAuthOptions: expect.objectContaining({ projectId: "my-vertex-project" }),
+			}),
 		);
 	});
 });

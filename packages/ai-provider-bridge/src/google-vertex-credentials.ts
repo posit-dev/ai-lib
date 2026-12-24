@@ -52,6 +52,15 @@ export type GoogleVertexCredentialSource =
 
 const CLOUD_PLATFORM_SCOPE = "https://www.googleapis.com/auth/cloud-platform";
 
+/**
+ * Placeholder project ID passed to `GoogleAuth` when only minting an access token.
+ * Without `projectId`, `GoogleAuth.getClient()` runs `gcloud config config-helper`
+ * and probes the metadata server (~2.7s on an expired login instead of ~70ms). The
+ * access token does not depend on `projectId`, and keeping it here covers callers
+ * with no project.
+ */
+const TOKEN_ONLY_PROJECT_ID = "token-only";
+
 const INLINE_SERVICE_ACCOUNT_ERROR = "InlineServiceAccountError";
 
 /** The inline service-account variables were set but Google rejected them; ADC is deliberately not tried. */
@@ -235,6 +244,7 @@ export async function mintGoogleVertexAccessToken(
 			return source.accessToken;
 		case "inline": {
 			const auth = new GoogleAuth({
+				projectId: TOKEN_ONLY_PROJECT_ID,
 				credentials: source.serviceAccount,
 				scopes: [CLOUD_PLATFORM_SCOPE],
 			});
@@ -251,6 +261,7 @@ export async function mintGoogleVertexAccessToken(
 		}
 		case "adc": {
 			const auth = new GoogleAuth({
+				projectId: TOKEN_ONLY_PROJECT_ID,
 				scopes: [CLOUD_PLATFORM_SCOPE],
 				keyFilename: source.keyFilename,
 			});
