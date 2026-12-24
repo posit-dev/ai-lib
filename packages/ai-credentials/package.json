@@ -29,7 +29,6 @@
   },
   "scripts": {
     "build": "tsc -b",
-    "watch": "tsc -p . --watch --preserveWatchOutput",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
