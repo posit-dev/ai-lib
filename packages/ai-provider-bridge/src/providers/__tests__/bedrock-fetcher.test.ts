@@ -490,9 +490,6 @@ describe("Bedrock credential resolution failures", () => {
 				error: expect.objectContaining({ code }),
 			}),
 		);
-		expect(onProviderStatusChange).not.toHaveBeenCalledWith(
-			expect.objectContaining({ userInitiated: true }),
-		);
 	});
 });
 
@@ -504,20 +501,19 @@ describe("checkAwsSignIn", () => {
 		expect(createAwsCredentialProvider).toHaveBeenCalledWith(SSO_PROFILE);
 	});
 
-	it("requires sign-in on SDK sign-in wording, returning a userInitiated sso_expired update", async () => {
+	it("requires sign-in on SDK sign-in wording, returning an sso_expired update", async () => {
 		chainFailsWith(SSO_TOKEN_EXPIRED);
 
 		const result = await checkAwsSignIn("custom-aws", SSO_PROFILE, logger());
 
 		expect(result).toEqual({
 			status: "sign-in-required",
-			update: expect.objectContaining({
+			update: {
 				providerId: "custom-aws",
 				authMethodId: "aws-credentials",
 				status: "auth_error",
 				error: expect.objectContaining({ code: "sso_expired" }),
-				userInitiated: true,
-			}),
+			},
 		});
 	});
 

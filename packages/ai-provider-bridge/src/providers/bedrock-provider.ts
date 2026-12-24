@@ -54,12 +54,6 @@ export interface BedrockProviderStatusUpdate {
 			commandId: string;
 		};
 	};
-	/**
-	 * Set when a sign-in check (before a send or after a failed turn) produced the update rather
-	 * than model discovery. Hosts re-show the prompt even if it was already shown or dismissed, and
-	 * must not count the update as discovery evidence (e.g. as a reconnect verification verdict).
-	 */
-	userInitiated?: true;
 }
 
 /**
@@ -228,9 +222,9 @@ export type AwsSignInCheck =
 
 /**
  * Resolve AWS credentials and report whether the user must sign in again. Publishes nothing: on
- * `sign-in-required` the result carries the `sso_expired` status update (the model list's copy,
- * flagged `userInitiated`) for the caller to deliver to its status callbacks. A failure that isn't
- * known SDK sign-in wording is `unknown`.
+ * `sign-in-required` the result carries the `sso_expired` status update (matching model discovery)
+ * for the caller to deliver to its status callbacks. A failure that isn't known SDK sign-in wording
+ * is `unknown`.
  */
 export async function checkAwsSignIn(
 	providerId: string,
@@ -250,10 +244,7 @@ export async function checkAwsSignIn(
 		}
 		return {
 			status: "sign-in-required",
-			update: {
-				...bedrockAuthErrorUpdate(providerId, "sso_expired", SSO_EXPIRED_MESSAGE),
-				userInitiated: true,
-			},
+			update: bedrockAuthErrorUpdate(providerId, "sso_expired", SSO_EXPIRED_MESSAGE),
 		};
 	}
 }

@@ -789,20 +789,19 @@ describe("checkGoogleVertexSignIn", () => {
 		vi.unstubAllEnvs();
 	});
 
-	it("requires sign-in when ADC is expired, returning a userInitiated adc_expired update", async () => {
+	it("requires sign-in when ADC is expired, returning an adc_expired update", async () => {
 		authMocks.getAccessToken.mockRejectedValueOnce(new Error("invalid_grant"));
 
 		const result = await checkGoogleVertexSignIn("custom-vertex", credentials, mockLogger, {});
 
 		expect(result).toEqual({
 			status: "sign-in-required",
-			update: expect.objectContaining({
+			update: {
 				providerId: "custom-vertex",
 				authMethodId: "google-cloud",
 				status: "auth_error",
 				error: expect.objectContaining({ code: "adc_expired" }),
-				userInitiated: true,
-			}),
+			},
 		});
 	});
 
