@@ -23,7 +23,7 @@
  * error raised while fetching or parsing it (JSON parse errors quote the input).
  */
 
-import type { Logger } from "../types";
+import type { Logger } from "../types.js";
 
 const LOG_PREFIX = "[positai]";
 

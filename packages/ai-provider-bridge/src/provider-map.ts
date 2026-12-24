@@ -4,7 +4,7 @@
 
 import type { AuthProviderMapping } from "ai-credentials/types";
 
-import { PROVIDER_IDS, type ProviderId } from "./types";
+import { PROVIDER_IDS, type ProviderId } from "./types.js";
 
 // Re-export so existing consumers of `ai-provider-bridge` can import it here.
 export type { AuthProviderMapping } from "ai-credentials/types";

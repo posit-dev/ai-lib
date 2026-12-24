@@ -9,12 +9,12 @@ const chats = vi.hoisted(() => ({
 	bedrock: vi.fn(async () => (async function* () {})()),
 }));
 
-vi.mock("../../model-clients/AnthropicClient", () => ({
+vi.mock("../../model-clients/AnthropicClient.js", () => ({
 	AnthropicClient: vi.fn(function () {
 		return { chat: chats.anthropic };
 	}),
 }));
-vi.mock("../../model-clients/BedrockClient", () => ({
+vi.mock("../../model-clients/BedrockClient.js", () => ({
 	BedrockClient: vi.fn(function () {
 		return { chat: chats.bedrock };
 	}),
@@ -23,7 +23,7 @@ vi.mock("../../model-clients/BedrockClient", () => ({
 const { resolveBedrockTransport } = vi.hoisted(() => ({
 	resolveBedrockTransport: vi.fn(),
 }));
-vi.mock("../bedrock-transport", () => ({ resolveBedrockTransport }));
+vi.mock("../bedrock-transport.js", () => ({ resolveBedrockTransport }));
 
 const catalogSend = vi.hoisted(() => vi.fn());
 vi.mock("@aws-sdk/client-bedrock", async (importOriginal) => ({
@@ -36,18 +36,18 @@ vi.mock("@aws-sdk/client-bedrock", async (importOriginal) => ({
 import { BedrockClient as CatalogSdkClient } from "@aws-sdk/client-bedrock";
 import { BEDROCK_FALLBACK_CONTEXT_LENGTH } from "ai-config";
 
-import { AnthropicClient } from "../../model-clients/AnthropicClient";
-import { BedrockClient } from "../../model-clients/BedrockClient";
-import { renderingRevision } from "../../model-clients/rendering-revision";
-import type { CancellationToken, Logger, ProviderCredentials } from "../../types";
-import { WORKBENCH_GATEWAY_METADATA_ENV } from "../connect-gateway-metadata";
+import { AnthropicClient } from "../../model-clients/AnthropicClient.js";
+import { BedrockClient } from "../../model-clients/BedrockClient.js";
+import { renderingRevision } from "../../model-clients/rendering-revision.js";
+import type { CancellationToken, Logger, ProviderCredentials } from "../../types.js";
+import { WORKBENCH_GATEWAY_METADATA_ENV } from "../connect-gateway-metadata.js";
 import {
 	registerConnectProvider,
 	resolveConnectGatewayRouting,
 	shapeConnectIntegrations,
 	type ConnectProviderCallbacks,
-} from "../connect-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../connect-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

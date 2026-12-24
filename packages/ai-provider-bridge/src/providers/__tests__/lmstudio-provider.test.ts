@@ -4,9 +4,9 @@
 
 import { describe, expect, it } from "vitest";
 
-import { LMStudioClient } from "../../model-clients/LMStudioClient";
-import type { ModelClientChatParams } from "../../model-clients/ModelClient";
-import type { CancellationToken } from "../../types";
+import { LMStudioClient } from "../../model-clients/LMStudioClient.js";
+import type { ModelClientChatParams } from "../../model-clients/ModelClient.js";
+import type { CancellationToken } from "../../types.js";
 
 function createMockCancellationToken(): CancellationToken {
 	return {

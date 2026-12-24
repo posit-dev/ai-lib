@@ -6,17 +6,20 @@ import type { ResolvedProviderId } from "ai-config";
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Logger, ProviderCredentials } from "../../types";
-import { registerAnthropicProvider, registerCustomAnthropicProvider } from "../anthropic-provider";
-import { registerCustomDeepSeekProvider } from "../deepseek-provider";
-import { registerCustomFoundryProvider } from "../foundry-provider";
-import { registerCustomGeminiProvider, registerGeminiProvider } from "../gemini-provider";
-import { registerCustomLMStudioProvider } from "../lmstudio-provider";
-import { registerCustomOllamaProvider } from "../ollama-provider";
-import { registerCustomOpenAIProvider, registerOpenAIProvider } from "../openai-provider";
-import { registerCustomOpenRouterProvider } from "../openrouter-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
-import { registerCustomSnowflakeProvider } from "../snowflake-cortex-provider";
+import type { Logger, ProviderCredentials } from "../../types.js";
+import {
+	registerAnthropicProvider,
+	registerCustomAnthropicProvider,
+} from "../anthropic-provider.js";
+import { registerCustomDeepSeekProvider } from "../deepseek-provider.js";
+import { registerCustomFoundryProvider } from "../foundry-provider.js";
+import { registerCustomGeminiProvider, registerGeminiProvider } from "../gemini-provider.js";
+import { registerCustomLMStudioProvider } from "../lmstudio-provider.js";
+import { registerCustomOllamaProvider } from "../ollama-provider.js";
+import { registerCustomOpenAIProvider, registerOpenAIProvider } from "../openai-provider.js";
+import { registerCustomOpenRouterProvider } from "../openrouter-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
+import { registerCustomSnowflakeProvider } from "../snowflake-cortex-provider.js";
 
 const logger: Logger = {
 	info: vi.fn(),

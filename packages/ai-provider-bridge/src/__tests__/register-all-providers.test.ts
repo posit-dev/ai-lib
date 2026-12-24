@@ -4,9 +4,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ProviderRegistry } from "../providers/ProviderRegistry";
-import { registerAllProviders } from "../register-all-providers";
-import type { Logger } from "../types";
+import { ProviderRegistry } from "../providers/ProviderRegistry.js";
+import { registerAllProviders } from "../register-all-providers.js";
+import type { Logger } from "../types.js";
 
 function logger(): Logger {
 	return {

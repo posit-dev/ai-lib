@@ -13,10 +13,10 @@
  * `LocalProviderManager.getEndpoint`), not here.
  */
 
-import type { LMStreamPart } from "../types";
-import { normalizeProtocol } from "../types";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { OpenAIClient } from "./OpenAIClient";
+import type { LMStreamPart } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { OpenAIClient } from "./OpenAIClient.js";
 
 export class LMStudioClient implements ModelClient {
 	private readonly openaiClient: OpenAIClient;

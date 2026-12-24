@@ -20,7 +20,7 @@
 
 import * as vscode from "vscode";
 
-import type { Logger } from "../types";
+import type { Logger } from "../types.js";
 
 /**
  * Tokens added per message to approximate chat framing overhead (role

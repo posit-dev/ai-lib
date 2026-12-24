@@ -6,7 +6,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { jsonSchema, streamText, tool } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch";
+import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch.js";
 
 /**
  * A standard OpenAI Chat Completions stream for a tool with no parameters sends

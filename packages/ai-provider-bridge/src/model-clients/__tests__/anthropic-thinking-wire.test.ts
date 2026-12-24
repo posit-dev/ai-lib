@@ -15,10 +15,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createRawFetchCapture,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { THINKING_BINDING_BETA, type ThinkingBlockBinding } from "../../utils";
-import { AnthropicClient } from "../AnthropicClient";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { THINKING_BINDING_BETA, type ThinkingBlockBinding } from "../../utils.js";
+import { AnthropicClient } from "../AnthropicClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

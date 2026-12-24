@@ -19,8 +19,8 @@
 import { LEGACY_CONNECTION_ROWS } from "ai-config";
 import { describe, expect, it } from "vitest";
 
-import { CONFIG_KEY_OVERRIDES } from "../credential-shaping";
-import { PROVIDER_MAP } from "../provider-map";
+import { CONFIG_KEY_OVERRIDES } from "../credential-shaping.js";
+import { PROVIDER_MAP } from "../provider-map.js";
 
 /** The credential-section special cases the connection rows must NOT cover. */
 const CREDENTIAL_SECTION_PROVIDERS = new Set(["snowflake-cortex", "databricks"]);

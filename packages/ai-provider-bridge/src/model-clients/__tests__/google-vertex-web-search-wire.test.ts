@@ -6,9 +6,9 @@ import type { ModelMessage } from "ai";
 import { jsonSchema } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { AiToolWithJsonSchema, CancellationToken } from "../../types";
-import { GoogleVertexClient } from "../GoogleVertexClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { AiToolWithJsonSchema, CancellationToken } from "../../types.js";
+import { GoogleVertexClient } from "../GoogleVertexClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

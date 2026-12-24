@@ -5,10 +5,10 @@
 import type { ResolvedProviderId } from "ai-config";
 import { getDeepSeekModelCapabilities } from "ai-config";
 
-import { DeepSeekClient } from "../model-clients/DeepSeekClient";
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../types";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { DeepSeekClient } from "../model-clients/DeepSeekClient.js";
+import type { ApiKeyCredentials, Logger, ModelInfo } from "../types.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /** DeepSeek public API host. */
 const DEEPSEEK_HOST = "https://api.deepseek.com";

@@ -5,9 +5,9 @@
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { ApiKeyCredentials, Logger } from "../../types";
-import { registerCustomOpenAICompatibleProvider } from "../openai-compatible-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { ApiKeyCredentials, Logger } from "../../types.js";
+import { registerCustomOpenAICompatibleProvider } from "../openai-compatible-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

@@ -17,12 +17,12 @@ import type { ModelMessage } from "ai";
 import { OPENCODE_GO_BASE_URL, OPENCODE_ZEN_BASE_URL } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { registerAllProviders } from "../../register-all-providers";
-import type { ApiKeyCredentials, CancellationToken, Logger, ModelClient } from "../../types";
-import { normalizeProtocol } from "../../types";
-import { registerOpencodeProvider } from "../opencode-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { registerAllProviders } from "../../register-all-providers.js";
+import type { ApiKeyCredentials, CancellationToken, Logger, ModelClient } from "../../types.js";
+import { normalizeProtocol } from "../../types.js";
+import { registerOpencodeProvider } from "../opencode-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

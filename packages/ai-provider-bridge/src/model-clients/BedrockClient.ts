@@ -16,33 +16,37 @@ import { createBedrockMantle } from "@ai-sdk/amazon-bedrock/mantle";
 import type { LanguageModelV4 } from "@ai-sdk/provider";
 import { streamText } from "ai";
 
-import { createAwsCredentialProvider, hasManualAwsKeys } from "../aws-credentials";
-import { safeSdkCustomHeaders } from "../custom-headers";
+import { createAwsCredentialProvider, hasManualAwsKeys } from "../aws-credentials.js";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
 import {
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints,
 	selectBedrockRuntimeBaseUrl,
 	type BedrockTransport,
-} from "../providers/bedrock-transport";
-import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids";
+} from "../providers/bedrock-transport.js";
+import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids.js";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
-import type { LMStreamPart, Logger, Protocol } from "../types";
-import { normalizeProtocol } from "../types";
-import { anthropicRequestOptions, isThinkingEnabled, rejectsEagerInputStreaming } from "../utils";
+} from "../tool-result-images.js";
+import type { LMStreamPart, Logger, Protocol } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import {
+	anthropicRequestOptions,
+	isThinkingEnabled,
+	rejectsEagerInputStreaming,
+} from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import { projectAnthropicTools } from "./anthropic-tool-projection";
-import { withPrefixMismatchBehavior } from "./bedrock-block-binding-fetch";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching";
-import { mergeOpenAIWebSearchTool } from "./provider-tools";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import { projectAnthropicTools } from "./anthropic-tool-projection.js";
+import { withPrefixMismatchBehavior } from "./bedrock-block-binding-fetch.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching.js";
+import { mergeOpenAIWebSearchTool } from "./provider-tools.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 const EXPLICIT_PROMPT_CACHE_OPTIONS: { mode: "explicit"; ttl: "30m" } = {
 	mode: "explicit",

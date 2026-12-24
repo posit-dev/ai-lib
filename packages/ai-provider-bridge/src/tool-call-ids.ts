@@ -47,7 +47,7 @@
 import type * as ai from "ai";
 import { streamText } from "ai";
 
-import type { Logger } from "./types";
+import type { Logger } from "./types.js";
 
 /** Anthropic's validation pattern for `tool_use.id` / `tool_result.tool_use_id`. */
 const ANTHROPIC_TOOL_USE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;

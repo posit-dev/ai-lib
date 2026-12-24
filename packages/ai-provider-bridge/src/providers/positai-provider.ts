@@ -4,17 +4,17 @@
 
 import { getPositAiModelCapabilities } from "ai-config";
 
-import { PositAiClient } from "../model-clients/PositAiClient";
+import { PositAiClient } from "../model-clients/PositAiClient.js";
 import type {
 	Logger,
 	ModelInfo,
 	OAuthCredentials,
 	PositAiAuthMetadata,
 	ProviderCredentials,
-} from "../types";
-import { isAgreementRequiredBody, joinPath } from "../utils";
-import { createPositAiAccountEmailLookup } from "./positai-account-email";
-import type { ProviderRegistry } from "./ProviderRegistry";
+} from "../types.js";
+import { isAgreementRequiredBody, joinPath } from "../utils.js";
+import { createPositAiAccountEmailLookup } from "./positai-account-email.js";
+import type { ProviderRegistry } from "./ProviderRegistry.js";
 
 /**
  * When both a model and its successor are available, hide the older one.

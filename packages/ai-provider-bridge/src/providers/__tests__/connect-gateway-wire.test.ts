@@ -76,11 +76,11 @@ vi.mock("@aws-sdk/client-bedrock", async (importOriginal) => {
 	return { ...actual, BedrockClient };
 });
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken, Logger } from "../../types";
-import { createGatewayCatalogClient, listGatewayModels } from "../connect-bedrock-models";
-import { registerConnectProvider } from "../connect-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken, Logger } from "../../types.js";
+import { createGatewayCatalogClient, listGatewayModels } from "../connect-bedrock-models.js";
+import { registerConnectProvider } from "../connect-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

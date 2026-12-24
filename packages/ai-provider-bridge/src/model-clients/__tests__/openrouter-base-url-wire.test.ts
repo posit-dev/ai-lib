@@ -14,7 +14,7 @@ const { createOpenRouter, streamText } = vi.hoisted(() => {
 
 vi.mock("@openrouter/ai-sdk-provider", () => ({ createOpenRouter }));
 vi.mock("ai", () => ({ streamText }));
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -24,10 +24,10 @@ vi.mock("../ai-sdk-helpers", () => ({
 	suppressAiSdkDefaultErrorLogging: vi.fn(),
 }));
 
-import { registerCustomOpenRouterProvider } from "../../providers/openrouter-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { CancellationToken, Logger } from "../../types";
-import { OpenRouterClient } from "../OpenRouterClient";
+import { registerCustomOpenRouterProvider } from "../../providers/openrouter-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { CancellationToken, Logger } from "../../types.js";
+import { OpenRouterClient } from "../OpenRouterClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

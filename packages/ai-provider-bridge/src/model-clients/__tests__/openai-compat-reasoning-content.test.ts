@@ -6,7 +6,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { jsonSchema, streamText, tool } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch";
+import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch.js";
 
 /**
  * Databricks streams reasoning models (e.g. `databricks-gpt-oss-120b`) with

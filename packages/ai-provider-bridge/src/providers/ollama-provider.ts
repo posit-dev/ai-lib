@@ -4,13 +4,13 @@
 
 import type { ResolvedProviderId } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
-import { OllamaClient } from "../model-clients/OllamaClient";
-import type { Logger, ModelInfo } from "../types";
-import type { LocalCredentials } from "../types";
-import { joinPath } from "../utils";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { additiveHeaderRecord } from "../custom-headers.js";
+import { OllamaClient } from "../model-clients/OllamaClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { LocalCredentials } from "../types.js";
+import { joinPath } from "../utils.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 // Helper: Extract vendor from Ollama model name
 const extractVendorFromModelName = (name: string): string => {

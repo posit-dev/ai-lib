@@ -17,25 +17,25 @@ import type * as ai from "ai";
 import { streamText } from "ai";
 import { getGeminiGenerateContentProfile } from "ai-config";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
 import {
 	type GoogleVertexCredentialSource,
 	googleVertexAuthOptions,
-} from "../google-vertex-credentials";
-import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids";
-import type { LMStreamPart, Logger } from "../types";
-import { normalizeProtocol } from "../types";
-import { anthropicRequestOptions } from "../utils";
+} from "../google-vertex-credentials.js";
+import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids.js";
+import type { LMStreamPart, Logger } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import { anthropicRequestOptions } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import { projectAnthropicTools } from "./anthropic-tool-projection";
-import { buildGenerateContentOptions } from "./GeminiGenerateContentClient";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { mergeProviderTools } from "./provider-tools";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import { projectAnthropicTools } from "./anthropic-tool-projection.js";
+import { buildGenerateContentOptions } from "./GeminiGenerateContentClient.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { mergeProviderTools } from "./provider-tools.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /**
  * Check if a Vertex model ID refers to an Anthropic partner model.

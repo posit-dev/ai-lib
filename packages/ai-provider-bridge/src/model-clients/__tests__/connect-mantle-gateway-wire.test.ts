@@ -12,7 +12,7 @@ const { resolveBedrockTransport } = vi.hoisted(() => ({
 	resolveBedrockTransport: vi.fn(),
 }));
 
-vi.mock("../../providers/bedrock-transport", () => ({ resolveBedrockTransport }));
+vi.mock("../../providers/bedrock-transport.js", () => ({ resolveBedrockTransport }));
 
 // The Runtime listing goes through the AWS SDK's own HTTP handler, not fetch;
 // deny it so no request leaves the process.
@@ -28,10 +28,10 @@ vi.mock("@aws-sdk/client-bedrock", async (importOriginal) => ({
 	}),
 }));
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { registerConnectProvider } from "../../providers/connect-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { CancellationToken, Logger, Protocol } from "../../types";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { registerConnectProvider } from "../../providers/connect-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { CancellationToken, Logger, Protocol } from "../../types.js";
 
 const CONNECT_URL = "https://connect.example.com";
 const AWS_GUID = "bbbb2222-2222-2222-2222-222222222222";

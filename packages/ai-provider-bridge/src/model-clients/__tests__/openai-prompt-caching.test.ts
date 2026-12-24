@@ -5,7 +5,7 @@
 import type { ModelMessage } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { prepareExplicitOpenAIRequest } from "../openai-prompt-caching";
+import { prepareExplicitOpenAIRequest } from "../openai-prompt-caching.js";
 
 const breakpointProviderOptions = {
 	openai: { promptCacheBreakpoint: { mode: "explicit" } },

@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { createRawFetchCapture } from "./raw-fetch-capture";
+import { createRawFetchCapture } from "./raw-fetch-capture.js";
 
 const respond = async () => new Response("ok");
 

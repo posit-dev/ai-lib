@@ -33,11 +33,11 @@ const {
 	}),
 }));
 
-vi.mock("../bedrock-mantle-models", () => ({ listMantleModels }));
-vi.mock("../../aws-credentials", () => ({ createAwsCredentialProvider }));
+vi.mock("../bedrock-mantle-models.js", () => ({ listMantleModels }));
+vi.mock("../../aws-credentials.js", () => ({ createAwsCredentialProvider }));
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../bedrock-transport")>()),
+vi.mock("../bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
@@ -53,13 +53,13 @@ vi.mock("@aws-sdk/client-bedrock", () => ({
 
 import { mintCustomProviderId } from "ai-config";
 
-import type { Logger } from "../../types";
+import type { Logger } from "../../types.js";
 import {
 	checkAwsSignIn,
 	registerBedrockProvider,
 	registerCustomBedrockProvider,
-} from "../bedrock-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../bedrock-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 function logger(): Logger {
 	return {
@@ -271,8 +271,8 @@ describe("Bedrock provider Mantle aggregation", () => {
 	});
 
 	it("re-lists Mantle on the next listing after credential resolution fails", async () => {
-		const actual = await vi.importActual<typeof import("../bedrock-mantle-models")>(
-			"../bedrock-mantle-models",
+		const actual = await vi.importActual<typeof import("../bedrock-mantle-models.js")>(
+			"../bedrock-mantle-models.js",
 		);
 		listMantleModels.mockImplementation(actual.listMantleModels);
 		vi.stubGlobal(

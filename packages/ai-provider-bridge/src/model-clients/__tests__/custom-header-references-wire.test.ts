@@ -15,11 +15,11 @@ import { join } from "node:path";
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import { registerAllProviders } from "../../register-all-providers";
-import type { CancellationToken, Logger } from "../../types";
-import { configureRawHttpLogging, resetRawHttpLoggingForTests } from "../raw-http-logging";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import { registerAllProviders } from "../../register-all-providers.js";
+import type { CancellationToken, Logger } from "../../types.js";
+import { configureRawHttpLogging, resetRawHttpLoggingForTests } from "../raw-http-logging.js";
 
 const logger: Logger = {
 	info: vi.fn(),

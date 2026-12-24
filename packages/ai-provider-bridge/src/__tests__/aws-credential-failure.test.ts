@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { classifyAwsCredentialFailure } from "../aws-credential-failure";
+import { classifyAwsCredentialFailure } from "../aws-credential-failure.js";
 
 // Credential-provider messages as the AWS SDK words them.
 

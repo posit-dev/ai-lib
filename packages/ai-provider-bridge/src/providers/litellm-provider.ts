@@ -52,13 +52,13 @@
 import type { ResolvedProviderId } from "ai-config";
 import { inferLitellmModelProfile } from "ai-config";
 
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { ApiKeyCredentials, LitellmDiscoveryInfo, Logger, ModelInfo } from "../types";
-import { normalizeProtocol } from "../types";
-import type { ClearableModelFetcher } from "./cached-model-fetcher";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { ApiKeyCredentials, LitellmDiscoveryInfo, Logger, ModelInfo } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import type { ClearableModelFetcher } from "./cached-model-fetcher.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /**
  * Resolve the proxy's `/v1` API base from the configured base URL, tolerating

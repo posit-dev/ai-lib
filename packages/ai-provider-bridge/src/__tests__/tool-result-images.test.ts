@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
+} from "../tool-result-images.js";
 
 // ---------------------------------------------------------------------------
 // Test helpers

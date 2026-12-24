@@ -21,10 +21,10 @@ vi.mock("ai", async (importOriginal) => ({
 	streamText: mocks.streamText,
 }));
 
-import { registerGoogleVertexProvider } from "../../providers/google-vertex-provider";
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { Logger } from "../../types";
-import { GoogleVertexClient } from "../GoogleVertexClient";
+import { registerGoogleVertexProvider } from "../../providers/google-vertex-provider.js";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { Logger } from "../../types.js";
+import { GoogleVertexClient } from "../GoogleVertexClient.js";
 
 const logger: Logger = {
 	info: vi.fn(),

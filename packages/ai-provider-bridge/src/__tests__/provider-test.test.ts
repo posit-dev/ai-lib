@@ -4,7 +4,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { testLMStudioProvider, testOllamaProvider } from "../providers/provider-test";
+import { testLMStudioProvider, testOllamaProvider } from "../providers/provider-test.js";
 
 function mockFetchCapturingUrl(): { urls: string[] } {
 	const captured = { urls: [] as string[] };

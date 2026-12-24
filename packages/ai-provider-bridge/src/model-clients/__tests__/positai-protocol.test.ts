@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { positAiProtocol } from "../PositAiClient";
+import { positAiProtocol } from "../PositAiClient.js";
 
 describe("positAiProtocol", () => {
 	it("picks the default route when the protocol is unset or empty", () => {

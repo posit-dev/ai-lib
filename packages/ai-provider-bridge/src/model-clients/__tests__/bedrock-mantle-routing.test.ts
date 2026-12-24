@@ -26,15 +26,15 @@ vi.mock("@ai-sdk/amazon-bedrock", () => ({ createAmazonBedrock }));
 vi.mock("@ai-sdk/amazon-bedrock/anthropic", () => ({ createBedrockAnthropic }));
 vi.mock("@ai-sdk/amazon-bedrock/mantle", () => ({ createBedrockMantle }));
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
 vi.mock("@aws-sdk/credential-providers", () => ({
 	fromNodeProviderChain: vi.fn(() => vi.fn()),
 }));
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -43,11 +43,11 @@ vi.mock("../ai-sdk-helpers", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 }));
 
-import { registerBedrockProvider } from "../../providers/bedrock-provider";
-import type { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { CancellationToken } from "../../types";
-import { BedrockClient, bedrockProtocol } from "../BedrockClient";
-import type { ModelClientChatParams } from "../ModelClient";
+import { registerBedrockProvider } from "../../providers/bedrock-provider.js";
+import type { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { CancellationToken } from "../../types.js";
+import { BedrockClient, bedrockProtocol } from "../BedrockClient.js";
+import type { ModelClientChatParams } from "../ModelClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

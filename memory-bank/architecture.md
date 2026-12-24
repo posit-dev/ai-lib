@@ -798,7 +798,9 @@ client kinds.
 The bridge owns its provider SDKs as regular `dependencies`, so a consumer
 declares only `ai-provider-bridge`. For the same reason the root re-exports the
 `ai` types in the public API (such as `ModelMessage`), so consumers need not
-import `ai`. The build coordinator marks the SDKs external so they resolve from
-`node_modules`; several (`@aws-sdk/*`, `google-auth-library`) bundle poorly.
+import `ai`. `tsc` leaves every import in place, so the SDKs, `ai-config` and
+`ai-credentials` resolve from `node_modules`. A host that bundles the bridge
+should note that several SDKs (`@aws-sdk/*`, `google-auth-library`) bundle
+poorly.
 `vscode` is the only optional peer dependency, supplied by the host and imported
 only by `/positron`.

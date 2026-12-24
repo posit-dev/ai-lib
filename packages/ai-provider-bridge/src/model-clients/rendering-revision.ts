@@ -2,7 +2,7 @@
  *  Copyright (C) 2026 Posit Software, PBC. All rights reserved.
  *--------------------------------------------------------------------------------------------*/
 
-import { rejectsEagerInputStreaming } from "../utils";
+import { rejectsEagerInputStreaming } from "../utils.js";
 
 /**
  * Claude transports: the Anthropic Messages route of each client that has

@@ -19,7 +19,7 @@
 import { getGeminiGenerateContentProfile } from "ai-config";
 import { describe, expect, it } from "vitest";
 
-import { buildGenerateContentOptions } from "../GeminiGenerateContentClient";
+import { buildGenerateContentOptions } from "../GeminiGenerateContentClient.js";
 
 /** One representative endpoint name per documented variant tier. */
 const VARIANT_MODELS = [

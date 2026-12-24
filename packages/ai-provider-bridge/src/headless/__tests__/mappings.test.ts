@@ -6,7 +6,7 @@ import { mintCustomProviderId } from "ai-config";
 import type { ResolvedConnection, ResolvedProvider } from "ai-config";
 import { describe, expect, it } from "vitest";
 
-import { servableProviders } from "../mappings";
+import { servableProviders } from "../mappings.js";
 
 function entry(
 	id: string,

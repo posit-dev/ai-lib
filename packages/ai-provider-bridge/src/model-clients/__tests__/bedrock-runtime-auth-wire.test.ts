@@ -18,16 +18,16 @@ const { resolveBedrockTransport } = vi.hoisted(() => ({
 }));
 
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { BedrockClient } from "../BedrockClient";
-import type { ModelClientChatParams } from "../ModelClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { BedrockClient } from "../BedrockClient.js";
+import type { ModelClientChatParams } from "../ModelClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

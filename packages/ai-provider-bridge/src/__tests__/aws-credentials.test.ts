@@ -17,7 +17,7 @@ vi.mock("@aws-sdk/credential-providers", () => ({
 	fromNodeProviderChain,
 }));
 
-import { createAwsCredentialProvider, hasManualAwsKeys } from "../aws-credentials";
+import { createAwsCredentialProvider, hasManualAwsKeys } from "../aws-credentials.js";
 
 beforeEach(() => {
 	vi.clearAllMocks();

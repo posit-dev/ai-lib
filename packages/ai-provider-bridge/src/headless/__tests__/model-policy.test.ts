@@ -5,8 +5,8 @@
 import type { ModelsBlock, ResolvedConnection } from "ai-config";
 import { describe, expect, it } from "vitest";
 
-import type { ModelInfo } from "../../types";
-import { applyModelPolicy } from "../model-policy";
+import type { ModelInfo } from "../../types.js";
+import { applyModelPolicy } from "../model-policy.js";
 
 function model(id: string, name: string, vendor = "Anthropic"): ModelInfo {
 	return {

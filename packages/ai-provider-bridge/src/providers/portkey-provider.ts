@@ -48,14 +48,14 @@ import {
 	PORTKEY_HOSTED_BASE_URL,
 } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../types";
-import { normalizeProtocol } from "../types";
-import type { ClearableModelFetcher } from "./cached-model-fetcher";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { additiveHeaderRecord } from "../custom-headers.js";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type { ApiKeyCredentials, Logger, ModelInfo } from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import type { ClearableModelFetcher } from "./cached-model-fetcher.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 // ---------------------------------------------------------------------------
 // Connection resolution — the single owner of Portkey's URL/mode/header rules

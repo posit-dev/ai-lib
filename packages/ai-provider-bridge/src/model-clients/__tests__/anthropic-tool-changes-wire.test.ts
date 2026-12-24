@@ -39,8 +39,8 @@ const { resolveBedrockTransport } = vi.hoisted(() => ({
 }));
 
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
@@ -48,22 +48,22 @@ vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
 import {
 	createRawFetchCapture,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import type { AiToolWithJsonSchema, CancellationToken, Logger } from "../../types";
-import { canPlaceToolChanges, projectAnthropicTools } from "../anthropic-tool-projection";
-import { AnthropicClient } from "../AnthropicClient";
-import { BedrockClient } from "../BedrockClient";
-import { GoogleVertexClient } from "../GoogleVertexClient";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import type { AiToolWithJsonSchema, CancellationToken, Logger } from "../../types.js";
+import { canPlaceToolChanges, projectAnthropicTools } from "../anthropic-tool-projection.js";
+import { AnthropicClient } from "../AnthropicClient.js";
+import { BedrockClient } from "../BedrockClient.js";
+import { GoogleVertexClient } from "../GoogleVertexClient.js";
 import type {
 	DeferredToolDefinition,
 	ModelClient,
 	ModelClientChatParams,
 	ToolLedger,
 	ToolLedgerDeclaration,
-} from "../ModelClient";
-import { PositAiClient } from "../PositAiClient";
-import { type ClaudeTransport, renderingRevision } from "../rendering-revision";
-import { SnowflakeClient } from "../SnowflakeClient";
+} from "../ModelClient.js";
+import { PositAiClient } from "../PositAiClient.js";
+import { type ClaudeTransport, renderingRevision } from "../rendering-revision.js";
+import { SnowflakeClient } from "../SnowflakeClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

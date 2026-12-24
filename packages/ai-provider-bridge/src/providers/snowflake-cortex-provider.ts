@@ -10,13 +10,13 @@ import {
 	snowflakeCortexModelName,
 } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
-import { createSnowflakeSessionFetch, SnowflakeClient } from "../model-clients/SnowflakeClient";
-import type { SnowflakeSessionReauth } from "../model-clients/SnowflakeClient";
-import type { ApiKeyCredentials, Logger, ModelInfo } from "../types";
-import type { ClearableModelFetcher } from "./cached-model-fetcher";
-import { createCachedModelFetcher, DEFAULT_DISCOVERY_DEADLINE_MS } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { additiveHeaderRecord } from "../custom-headers.js";
+import { createSnowflakeSessionFetch, SnowflakeClient } from "../model-clients/SnowflakeClient.js";
+import type { SnowflakeSessionReauth } from "../model-clients/SnowflakeClient.js";
+import type { ApiKeyCredentials, Logger, ModelInfo } from "../types.js";
+import type { ClearableModelFetcher } from "./cached-model-fetcher.js";
+import { createCachedModelFetcher, DEFAULT_DISCOVERY_DEADLINE_MS } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /**
  * Platform-provided Snowflake hooks. Pre-built by the Node caller and threaded in

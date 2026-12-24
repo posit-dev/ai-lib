@@ -15,13 +15,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	createRawFetchCapture,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { THINKING_BINDING_BETA } from "../../utils";
-import { BedrockClient, type BedrockClientConfig } from "../BedrockClient";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { THINKING_BINDING_BETA } from "../../utils.js";
+import { BedrockClient, type BedrockClientConfig } from "../BedrockClient.js";
 
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport: async () => ({
 		useFipsEndpoint: false,
 		mantleEnabled: true,

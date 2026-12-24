@@ -4,16 +4,16 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { ModelClientChatParams } from "../../model-clients/ModelClient";
-import type { ApiKeyCredentials, CancellationToken, Logger } from "../../types";
-import { DEFAULT_DISCOVERY_DEADLINE_MS } from "../cached-model-fetcher";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { ModelClientChatParams } from "../../model-clients/ModelClient.js";
+import type { ApiKeyCredentials, CancellationToken, Logger } from "../../types.js";
+import { DEFAULT_DISCOVERY_DEADLINE_MS } from "../cached-model-fetcher.js";
 import {
 	registerCustomPortkeyProvider,
 	registerPortkeyProvider,
 	resolvePortkeyConnection,
-} from "../portkey-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+} from "../portkey-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

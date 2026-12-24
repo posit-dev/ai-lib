@@ -5,8 +5,8 @@
 import type * as ai from "ai";
 import { describe, expect, it, vi } from "vitest";
 
-import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids";
-import type { Logger } from "../types";
+import { sanitizeToolCallIdsForAnthropic } from "../tool-call-ids.js";
+import type { Logger } from "../types.js";
 
 // ---------------------------------------------------------------------------
 // Test helpers

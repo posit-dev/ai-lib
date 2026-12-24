@@ -5,9 +5,9 @@
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { Logger } from "../../types";
-import { registerCustomGeminiProvider, registerGeminiProvider } from "../gemini-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
+import type { Logger } from "../../types.js";
+import { registerCustomGeminiProvider, registerGeminiProvider } from "../gemini-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
 
 const logger: Logger = {
 	info: vi.fn(),

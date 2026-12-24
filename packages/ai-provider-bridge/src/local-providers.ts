@@ -20,7 +20,7 @@
 
 import { normalizeBaseUrlForProvider } from "ai-config";
 
-import type { Disposable } from "./CredentialProvider";
+import type { Disposable } from "./CredentialProvider.js";
 
 export type { Disposable };
 

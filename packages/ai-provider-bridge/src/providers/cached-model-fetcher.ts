@@ -9,11 +9,11 @@
  * Used by: Anthropic, OpenAI, OpenRouter, Ollama (local), LM Studio (local)
  */
 
-import { additiveHeaderRecord, isHeaderCarrying } from "../custom-headers";
-import type { Logger, ModelInfo, ProviderCredentials } from "../types";
-import type { ModelDiscoveryResult } from "./ProviderRegistry";
-import type { ModelRequestCoalescer } from "./request-coalescer";
-import { fingerprintHeaders, normalizeRequestUrl } from "./request-coalescer";
+import { additiveHeaderRecord, isHeaderCarrying } from "../custom-headers.js";
+import type { Logger, ModelInfo, ProviderCredentials } from "../types.js";
+import type { ModelDiscoveryResult } from "./ProviderRegistry.js";
+import type { ModelRequestCoalescer } from "./request-coalescer.js";
+import { fingerprintHeaders, normalizeRequestUrl } from "./request-coalescer.js";
 
 const DEFAULT_TTL = 60 * 60 * 1000; // 60 minutes
 

@@ -5,7 +5,7 @@
 import { APICallError, RetryError } from "ai";
 import { describe, expect, it } from "vitest";
 
-import { convertAiSdkStreamToPlatform } from "../ai-sdk-helpers";
+import { convertAiSdkStreamToPlatform } from "../ai-sdk-helpers.js";
 
 function blankApiCallError(): APICallError {
 	// What the AI SDK produces when a response's error body doesn't match the

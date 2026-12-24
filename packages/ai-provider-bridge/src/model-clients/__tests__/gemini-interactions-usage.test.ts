@@ -18,8 +18,8 @@ vi.mock("@ai-sdk/google", () => ({
 	createGoogle: vi.fn(() => ({ interactions: vi.fn(() => ({})) })),
 }));
 
-import type { CancellationToken, LMStreamPart } from "../../types";
-import { GeminiClient, hoistRawUsageMetadata } from "../GeminiClient";
+import type { CancellationToken, LMStreamPart } from "../../types.js";
+import { GeminiClient, hoistRawUsageMetadata } from "../GeminiClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

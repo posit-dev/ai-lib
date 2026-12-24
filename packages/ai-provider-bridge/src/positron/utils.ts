@@ -2,7 +2,7 @@
  *  Copyright (C) 2025 Posit Software, PBC. All rights reserved.
  *--------------------------------------------------------------------------------------------*/
 
-import type { Logger } from "../types";
+import type { Logger } from "../types.js";
 
 /**
  * Ensures data is converted to a proper Uint8Array.

@@ -126,11 +126,34 @@
             }
           }
         ],
-        "no-unused-vars": "off"
+        "no-unused-vars": "off",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "vscode",
+                "message": "Only src/positron/ may import vscode."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["**/positron/**"],
+                "message": "Only src/positron/ may import it, because it loads vscode."
+              }
+            ]
+          }
+        ]
       },
       "env": {
         "es2022": true,
         "node": true
+      }
+    },
+    {
+      "files": ["src/positron/**/*.ts"],
+      "rules": {
+        "no-restricted-imports": "off"
       }
     }
   ]

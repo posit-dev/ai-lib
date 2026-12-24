@@ -32,7 +32,7 @@ import { createStoreBackend } from "ai-credentials/store-backend";
 import { storageKeyFor } from "ai-credentials/types";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { PROVIDER_MAP } from "../provider-map";
+import { PROVIDER_MAP } from "../provider-map.js";
 
 function find(catalog: readonly ResolvedProvider[], id: string): ResolvedProvider | undefined {
 	return catalog.find((p) => (p.id as string) === id);

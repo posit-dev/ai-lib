@@ -5,12 +5,12 @@
 import type { ResolvedProviderId } from "ai-config";
 import { ANTHROPIC_API_VERSION, ANTHROPIC_HOST, getAnthropicModelCapabilities } from "ai-config";
 
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import type { Logger, ModelInfo } from "../types";
-import type { ApiKeyCredentials } from "../types";
-import { normalizeProviderBaseUrl } from "../utils";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { ApiKeyCredentials } from "../types.js";
+import { normalizeProviderBaseUrl } from "../utils.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 /**
  * Models that are documented and usable but not yet returned by Anthropic's

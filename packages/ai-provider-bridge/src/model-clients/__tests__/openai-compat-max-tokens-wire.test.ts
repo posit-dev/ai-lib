@@ -7,8 +7,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
 	createRawFetchCapture,
 	type RawFetchCapture,
-} from "../../../tests/helpers/raw-fetch-capture";
-import { createOpenAICompatibleFetch } from "../openai-compat-fetch";
+} from "../../../tests/helpers/raw-fetch-capture.js";
+import { createOpenAICompatibleFetch } from "../openai-compat-fetch.js";
 
 /**
  * Request transform 1 renames `max_tokens` to `max_completion_tokens`, which is

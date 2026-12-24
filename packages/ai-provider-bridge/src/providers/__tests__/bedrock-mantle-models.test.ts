@@ -7,12 +7,12 @@ import { fileURLToPath } from "node:url";
 
 import { describe, expect, it, vi } from "vitest";
 
-import { createAwsCredentialProvider } from "../../aws-credentials";
-import type { AwsCredentials, Logger } from "../../types";
-import { listMantleModels } from "../bedrock-mantle-models";
+import { createAwsCredentialProvider } from "../../aws-credentials.js";
+import type { AwsCredentials, Logger } from "../../types.js";
+import { listMantleModels } from "../bedrock-mantle-models.js";
 
-vi.mock("../../aws-credentials", async (importOriginal) => {
-	const actual = await importOriginal<typeof import("../../aws-credentials")>();
+vi.mock("../../aws-credentials.js", async (importOriginal) => {
+	const actual = await importOriginal<typeof import("../../aws-credentials.js")>();
 	return {
 		...actual,
 		createAwsCredentialProvider: vi.fn(actual.createAwsCredentialProvider),

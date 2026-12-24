@@ -19,70 +19,70 @@ const chats = vi.hoisted(() => ({
 	snowflake: vi.fn(async () => (async function* () {})()),
 }));
 
-vi.mock("../../model-clients/AnthropicClient", () => ({
+vi.mock("../../model-clients/AnthropicClient.js", () => ({
 	AnthropicClient: vi.fn(function () {
 		return { chat: chats.anthropic };
 	}),
 }));
-vi.mock("../../model-clients/BedrockClient", () => ({
+vi.mock("../../model-clients/BedrockClient.js", () => ({
 	BedrockClient: vi.fn(function () {
 		return { chat: chats.bedrock };
 	}),
 }));
-vi.mock("../../model-clients/DeepSeekClient", () => ({
+vi.mock("../../model-clients/DeepSeekClient.js", () => ({
 	DeepSeekClient: vi.fn(function () {
 		return { chat: chats.deepseek };
 	}),
 }));
-vi.mock("../../model-clients/GeminiClient", () => ({
+vi.mock("../../model-clients/GeminiClient.js", () => ({
 	GeminiClient: vi.fn(function () {
 		return { chat: chats.gemini };
 	}),
 }));
-vi.mock("../../model-clients/GoogleVertexClient", () => ({
+vi.mock("../../model-clients/GoogleVertexClient.js", () => ({
 	GoogleVertexClient: vi.fn(function () {
 		return { chat: chats.googleVertex };
 	}),
 }));
-vi.mock("../../model-clients/LMStudioClient", () => ({
+vi.mock("../../model-clients/LMStudioClient.js", () => ({
 	LMStudioClient: vi.fn(function () {
 		return { chat: chats.lmstudio };
 	}),
 }));
-vi.mock("../../model-clients/OllamaClient", () => ({
+vi.mock("../../model-clients/OllamaClient.js", () => ({
 	OllamaClient: vi.fn(function () {
 		return { chat: chats.ollama };
 	}),
 }));
-vi.mock("../../model-clients/OpenAIClient", () => ({
+vi.mock("../../model-clients/OpenAIClient.js", () => ({
 	OpenAIClient: vi.fn(function () {
 		return { chat: chats.openai };
 	}),
 }));
-vi.mock("../../model-clients/OpenRouterClient", () => ({
+vi.mock("../../model-clients/OpenRouterClient.js", () => ({
 	OpenRouterClient: vi.fn(function () {
 		return { chat: chats.openrouter };
 	}),
 }));
-vi.mock("../../model-clients/SnowflakeClient", () => ({
+vi.mock("../../model-clients/SnowflakeClient.js", () => ({
 	SnowflakeClient: vi.fn(function () {
 		return { chat: chats.snowflake };
 	}),
 }));
 
-import type { Logger, ProviderCredentials } from "../../types";
-import { registerCustomAnthropicProvider } from "../anthropic-provider";
-import { registerCustomBedrockProvider } from "../bedrock-provider";
-import { registerCustomDeepSeekProvider } from "../deepseek-provider";
-import { registerCustomFoundryProvider } from "../foundry-provider";
-import { registerCustomGeminiProvider } from "../gemini-provider";
-import { registerCustomGoogleVertexProvider } from "../google-vertex-provider";
-import { registerCustomLMStudioProvider } from "../lmstudio-provider";
-import { registerCustomOllamaProvider } from "../ollama-provider";
-import { registerCustomOpenAIProvider } from "../openai-provider";
-import { registerCustomOpenRouterProvider } from "../openrouter-provider";
-import { ProviderRegistry } from "../ProviderRegistry";
-import { registerCustomSnowflakeProvider } from "../snowflake-cortex-provider";
+import type { Logger, ProviderCredentials } from "../../types.js";
+import { registerCustomAnthropicProvider } from "../anthropic-provider.js";
+import { registerCustomBedrockProvider } from "../bedrock-provider.js";
+import { registerCustomDeepSeekProvider } from "../deepseek-provider.js";
+import { registerCustomFoundryProvider } from "../foundry-provider.js";
+import { registerCustomGeminiProvider } from "../gemini-provider.js";
+import { registerCustomGoogleVertexProvider } from "../google-vertex-provider.js";
+import { registerCustomLMStudioProvider } from "../lmstudio-provider.js";
+import { registerCustomOllamaProvider } from "../ollama-provider.js";
+import { registerCustomOpenAIProvider } from "../openai-provider.js";
+import { registerCustomOpenRouterProvider } from "../openrouter-provider.js";
+import { ProviderRegistry } from "../ProviderRegistry.js";
+import { registerCustomSnowflakeProvider } from "../snowflake-cortex-provider.js";
 
 const logger: Logger = {
 	info: vi.fn(),

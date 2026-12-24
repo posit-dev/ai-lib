@@ -6,7 +6,7 @@ import { mintCustomProviderId, PROVIDER_CONNECTION_DEFAULTS } from "ai-config";
 import type { ResolvedConnection, ResolvedProvider } from "ai-config";
 import { describe, expect, it } from "vitest";
 
-import { customizedConnectionFields, toHeadlessProviderData } from "../catalog-data";
+import { customizedConnectionFields, toHeadlessProviderData } from "../catalog-data.js";
 
 function resolvedProvider(
 	id: ResolvedProvider["id"],

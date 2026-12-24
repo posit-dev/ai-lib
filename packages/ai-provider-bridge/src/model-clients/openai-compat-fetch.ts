@@ -65,7 +65,7 @@
  *    auth separately (e.g. Foundry injects its own token).
  */
 
-import { additiveHeaders } from "../custom-headers";
+import { additiveHeaders } from "../custom-headers.js";
 
 // ---------------------------------------------------------------------------
 // Types describing the possibly-malformed response shapes we receive.

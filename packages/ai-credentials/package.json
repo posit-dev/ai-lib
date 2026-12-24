@@ -28,8 +28,7 @@
     }
   },
   "scripts": {
-    "build": "tsc -p .",
-    "watch": "tsc -p . --watch --preserveWatchOutput",
+    "build": "tsc -b",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "check-types": "tsc --noEmit",
     "test": "vitest run",
@@ -51,6 +50,7 @@
     "@types/node": "22.x",
     "@types/positron-vscode": "npm:@types/vscode@^1.100.0",
     "@types/proper-lockfile": "^4.1.4",
+    "esbuild": "^0.25.0",
     "typescript": "^7.0.2",
     "vitest": "^4.1.12"
   },

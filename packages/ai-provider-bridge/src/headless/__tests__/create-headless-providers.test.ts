@@ -11,10 +11,10 @@ import path from "node:path";
 import { mintCustomProviderId } from "ai-config";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ProviderRegistry } from "../../providers/ProviderRegistry";
-import type { LMStreamPart, Logger } from "../../types";
-import { createHeadlessProviders } from "../create-headless-providers";
-import type { HeadlessCatalogChange, HeadlessProviders } from "../types";
+import { ProviderRegistry } from "../../providers/ProviderRegistry.js";
+import type { LMStreamPart, Logger } from "../../types.js";
+import { createHeadlessProviders } from "../create-headless-providers.js";
+import type { HeadlessCatalogChange, HeadlessProviders } from "../types.js";
 
 const watchers = vi.hoisted(() => [] as { disposed: boolean }[]);
 

@@ -35,13 +35,13 @@ vi.mock("@ai-sdk/anthropic", () => ({ createAnthropic }));
 vi.mock("@ai-sdk/openai", () => ({ createOpenAI: vi.fn(() => ({})) }));
 vi.mock("@aws-sdk/credential-providers", () => ({ fromNodeProviderChain }));
 // No AWS configured endpoint, whatever the ambient environment holds.
-vi.mock("../../providers/bedrock-transport", async (importOriginal) => ({
-	...(await importOriginal<typeof import("../../providers/bedrock-transport")>()),
+vi.mock("../../providers/bedrock-transport.js", async (importOriginal) => ({
+	...(await importOriginal<typeof import("../../providers/bedrock-transport.js")>()),
 	resolveBedrockTransport,
 	resolveConfiguredBedrockEndpoints: async () => ({ runtime: undefined, listing: undefined }),
 }));
 // Bypass stream-conversion + abort plumbing; we only care about providerOptions.
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -50,10 +50,10 @@ vi.mock("../ai-sdk-helpers", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 }));
 
-import type { CancellationToken } from "../../types";
-import { BedrockClient } from "../BedrockClient";
-import type { ModelClientChatParams } from "../ModelClient";
-import { SnowflakeClient } from "../SnowflakeClient";
+import type { CancellationToken } from "../../types.js";
+import { BedrockClient } from "../BedrockClient.js";
+import type { ModelClientChatParams } from "../ModelClient.js";
+import { SnowflakeClient } from "../SnowflakeClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

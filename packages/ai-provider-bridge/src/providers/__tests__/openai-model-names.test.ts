@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { getOpenAIModelName } from "../openai-model-names";
+import { getOpenAIModelName } from "../openai-model-names.js";
 
 describe("getOpenAIModelName", () => {
 	it.each([

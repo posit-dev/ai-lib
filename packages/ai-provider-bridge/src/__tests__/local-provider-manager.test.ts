@@ -9,7 +9,7 @@ import {
 	LocalProviderManager,
 	type LocalProviderManagerOptions,
 	isLocalProviderId,
-} from "../local-providers";
+} from "../local-providers.js";
 
 // ---- Mock helpers ----
 

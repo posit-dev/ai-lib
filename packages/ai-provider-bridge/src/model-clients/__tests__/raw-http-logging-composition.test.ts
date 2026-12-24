@@ -41,7 +41,7 @@ vi.mock("ai-config", async (importOriginal) => ({
 vi.mock("ai", () => ({ streamText: vi.fn(() => ({ stream: {} })) }));
 // Bypass the stream-conversion + abort plumbing; we only care about the fetch
 // wrapper each client installs.
-vi.mock("../ai-sdk-helpers", () => ({
+vi.mock("../ai-sdk-helpers.js", () => ({
 	convertAiSdkStreamToPlatform: vi.fn(() => (async function* () {})()),
 	createAbortControllerFromToken: vi.fn(() => ({
 		abortController: new AbortController(),
@@ -50,20 +50,20 @@ vi.mock("../ai-sdk-helpers", () => ({
 	stepLoggingOptions: vi.fn(() => ({})),
 	suppressAiSdkDefaultErrorLogging: vi.fn(),
 }));
-vi.mock("../tool-call-ids", () => ({
+vi.mock("../../tool-call-ids.js", () => ({
 	streamTextAnthropicWire: vi.fn(() => ({ stream: {} })),
 }));
 
-import type { CancellationToken, Logger } from "../../types";
-import { AnthropicClient } from "../AnthropicClient";
-import { DeepSeekClient } from "../DeepSeekClient";
-import { GeminiGenerateContentClient } from "../GeminiGenerateContentClient";
-import type { ModelClientChatParams } from "../ModelClient";
-import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch";
-import { OpenAIClient } from "../OpenAIClient";
-import { PositAiClient } from "../PositAiClient";
-import { configureRawHttpLogging, resetRawHttpLoggingForTests } from "../raw-http-logging";
-import { SnowflakeClient, type SnowflakeSessionRefresh } from "../SnowflakeClient";
+import type { CancellationToken, Logger } from "../../types.js";
+import { AnthropicClient } from "../AnthropicClient.js";
+import { DeepSeekClient } from "../DeepSeekClient.js";
+import { GeminiGenerateContentClient } from "../GeminiGenerateContentClient.js";
+import type { ModelClientChatParams } from "../ModelClient.js";
+import { createOpenAICompatibleFetchMiddleware } from "../openai-compat-fetch.js";
+import { OpenAIClient } from "../OpenAIClient.js";
+import { PositAiClient } from "../PositAiClient.js";
+import { configureRawHttpLogging, resetRawHttpLoggingForTests } from "../raw-http-logging.js";
+import { SnowflakeClient, type SnowflakeSessionRefresh } from "../SnowflakeClient.js";
 
 /**
  * Composition tests: raw HTTP logging must sit innermost in each client's

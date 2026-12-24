@@ -26,9 +26,9 @@ vi.mock("ai-config", async (importOriginal) => ({
 	getGeminiGenerateContentProfile,
 }));
 
-import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture";
-import type { CancellationToken } from "../../types";
-import { GeminiGenerateContentClient } from "../GeminiGenerateContentClient";
+import { createRawFetchCapture } from "../../../tests/helpers/raw-fetch-capture.js";
+import type { CancellationToken } from "../../types.js";
+import { GeminiGenerateContentClient } from "../GeminiGenerateContentClient.js";
 
 const cancellationToken: CancellationToken = {
 	isCancellationRequested: false,

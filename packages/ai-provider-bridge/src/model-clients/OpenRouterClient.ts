@@ -5,17 +5,17 @@
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { streamText } from "ai";
 
-import { safeSdkCustomHeaders } from "../custom-headers";
-import type { LMStreamPart } from "../types";
-import { isThinkingEnabled } from "../utils";
+import { safeSdkCustomHeaders } from "../custom-headers.js";
+import type { LMStreamPart } from "../types.js";
+import { isThinkingEnabled } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
 	suppressAiSdkDefaultErrorLogging,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 type OpenRouterReasoningSettings = { effort: "high" | "medium" | "low" | "none" };
 const OPENROUTER_DEFAULT_BASE_URL = "https://openrouter.ai/api/v1";

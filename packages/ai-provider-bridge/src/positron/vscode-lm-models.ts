@@ -18,9 +18,9 @@ import {
 import { POSITRON_LEGACY_AUTH_PROVIDER_IDS } from "ai-credentials/types";
 import * as vscode from "vscode";
 
-import { MAPPED_PROVIDER_IDS, PROVIDER_MAP } from "../provider-map";
-import type { ModelInfo, ProviderId } from "../types";
-import { PROVIDER_IDS } from "../types";
+import { MAPPED_PROVIDER_IDS, PROVIDER_MAP } from "../provider-map.js";
+import type { ModelInfo, ProviderId } from "../types.js";
+import { PROVIDER_IDS } from "../types.js";
 
 // ============================================================================
 // Provider ID utilities

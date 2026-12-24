@@ -13,20 +13,20 @@
 import { streamText } from "ai";
 import { createOllama } from "ai-sdk-ollama";
 
-import { additiveHeaders } from "../custom-headers";
+import { additiveHeaders } from "../custom-headers.js";
 import {
 	hasImagesInToolResults,
 	transformToolResultImagesForCompletions,
-} from "../tool-result-images";
-import type { LMStreamPart } from "../types";
-import { isThinkingEnabled } from "../utils";
+} from "../tool-result-images.js";
+import type { LMStreamPart } from "../types.js";
+import { isThinkingEnabled } from "../utils.js";
 import {
 	convertAiSdkStreamToPlatform,
 	createAbortControllerFromToken,
 	stepLoggingOptions,
-} from "./ai-sdk-helpers";
-import type { ModelClient, ModelClientChatParams } from "./ModelClient";
-import { withRawHttpLogging } from "./raw-http-logging";
+} from "./ai-sdk-helpers.js";
+import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
+import { withRawHttpLogging } from "./raw-http-logging.js";
 
 /** The `think` parameter type accepted by Ollama's native API. */
 type OllamaThinkParam = boolean | "low" | "medium" | "high";

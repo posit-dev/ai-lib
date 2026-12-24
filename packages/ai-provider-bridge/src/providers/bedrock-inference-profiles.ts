@@ -7,7 +7,7 @@ import {
 	type ListInferenceProfilesResponse,
 } from "@aws-sdk/client-bedrock";
 
-import type { Logger } from "../types";
+import type { Logger } from "../types.js";
 
 /**
  * Narrow structural sender for the one command this module consumes. The real

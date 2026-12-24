@@ -13,7 +13,7 @@
 import type * as ai from "ai";
 import * as vscode from "vscode";
 
-import { cacheBreakpointPart, isCacheBreakpointPart } from "./lm-helpers";
+import { cacheBreakpointPart, isCacheBreakpointPart } from "./lm-helpers.js";
 
 // ============================================================================
 // Options

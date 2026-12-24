@@ -54,18 +54,24 @@
 import type { DatabricksServedEntityInput, DatabricksSurface } from "ai-config";
 import { inferDatabricksModelProfile } from "ai-config";
 
-import { additiveHeaderRecord } from "../custom-headers";
-import { AnthropicClient } from "../model-clients/AnthropicClient";
-import { GeminiGenerateContentClient } from "../model-clients/GeminiGenerateContentClient";
-import type { ModelClient } from "../model-clients/ModelClient";
-import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch";
-import { OpenAIClient } from "../model-clients/OpenAIClient";
-import type { ApiKeyCredentials, Logger, ModelInfo, Protocol, ProviderCredentials } from "../types";
-import { normalizeProtocol } from "../types";
-import { normalizeDatabricksHost } from "../utils";
-import type { ClearableModelFetcher } from "./cached-model-fetcher";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ProviderRegistry } from "./ProviderRegistry";
+import { additiveHeaderRecord } from "../custom-headers.js";
+import { AnthropicClient } from "../model-clients/AnthropicClient.js";
+import { GeminiGenerateContentClient } from "../model-clients/GeminiGenerateContentClient.js";
+import type { ModelClient } from "../model-clients/ModelClient.js";
+import { createOpenAICompatibleFetchMiddleware } from "../model-clients/openai-compat-fetch.js";
+import { OpenAIClient } from "../model-clients/OpenAIClient.js";
+import type {
+	ApiKeyCredentials,
+	Logger,
+	ModelInfo,
+	Protocol,
+	ProviderCredentials,
+} from "../types.js";
+import { normalizeProtocol } from "../types.js";
+import { normalizeDatabricksHost } from "../utils.js";
+import type { ClearableModelFetcher } from "./cached-model-fetcher.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ProviderRegistry } from "./ProviderRegistry.js";
 
 // ---------------------------------------------------------------------------
 // Pinned surface decision

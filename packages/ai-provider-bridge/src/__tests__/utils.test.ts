@@ -11,7 +11,7 @@ import {
 	normalizeProviderBaseUrl,
 	positAiThinkingRequestFields,
 	thinkingRequestFields,
-} from "../utils";
+} from "../utils.js";
 
 // The per-effort thinking options are covered end to end by
 // `anthropic-thinking-wire.test.ts` (real SDK) and `anthropic-thinking-routing.test.ts`.

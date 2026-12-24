@@ -5,11 +5,11 @@
 import type { ResolvedProviderId } from "ai-config";
 import { getAnthropicModelCapabilities, normalizeOpenRouterBaseUrl } from "ai-config";
 
-import { OpenRouterClient } from "../model-clients/OpenRouterClient";
-import type { Logger, ModelInfo } from "../types";
-import type { ApiKeyCredentials } from "../types";
-import { createCachedModelFetcher } from "./cached-model-fetcher";
-import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry";
+import { OpenRouterClient } from "../model-clients/OpenRouterClient.js";
+import type { Logger, ModelInfo } from "../types.js";
+import type { ApiKeyCredentials } from "../types.js";
+import { createCachedModelFetcher } from "./cached-model-fetcher.js";
+import type { ClientFactory, ProviderRegistry } from "./ProviderRegistry.js";
 
 // OpenRouter API response types
 interface OpenRouterModel {

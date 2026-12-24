@@ -4,7 +4,7 @@
 
 import { describe, expect, it } from "vitest";
 
-import { normalizeProtocol } from "../types";
+import { normalizeProtocol } from "../types.js";
 
 describe("normalizeProtocol", () => {
 	it('maps legacy "anthropic" to "anthropic-messages"', () => {
