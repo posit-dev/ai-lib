@@ -36,6 +36,9 @@
  *   flags (enabled / connection / models / issues).
  * - `diffProviderCatalogs(previous, current)` — the per-provider classifier
  *   behind those flags, for hosts that diff catalogs they install.
+ * - `watchConfigFile(filePath, onChange, logger)` — reports edits to any one
+ *   config file, including edits whose `fs.watch` events are lost. Hosts use it
+ *   for their own settings files.
  *
  * ### Model resolution
  * - `resolveModels(...)` — stays public because it genuinely needs
@@ -84,6 +87,7 @@ export { ProvidersConfigInvalidError } from "./providers-config-invalid-error.js
 // `diffProviderCatalogs` is the watcher's per-provider classifier, exported so
 // hosts that install catalogs themselves share one classification.
 export { diffProviderCatalogs, watchResolvedProviderCatalog } from "./watch-catalog.js";
+export { watchConfigFile } from "./watch-file.js";
 
 // --- Types -----------------------------------------------------------------
 export type {

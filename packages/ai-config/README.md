@@ -250,7 +250,7 @@ await mutateProvidersConfig((current) => ({
 
 #### `watchResolvedProviderCatalog(handler, opts): Disposable & { ready: Promise<void> }`
 
-The single watch seam. Debounced (~300ms), ancestor-aware `fs.watch` that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` settles once that initial snapshot is loaded, and `.dispose()` stops watching.
+The single catalog watch seam. Debounced (~300ms), ancestor-aware file watch (`fs.watch` plus a metadata poll that catches edits whose events are lost) that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` settles once that initial snapshot is loaded, and `.dispose()` stops watching.
 
 ```ts
 const sub = watchResolvedProviderCatalog(

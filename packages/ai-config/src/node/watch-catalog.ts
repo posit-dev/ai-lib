@@ -17,9 +17,6 @@
  * event.
  */
 
-import * as fs from "fs";
-import * as path from "path";
-
 import { formatConfigIssue } from "../config-issue.js";
 import type { SourcedConfigIssue } from "../config-issue.js";
 import { createHostDefaultsSourceProviders } from "../config-source.js";
@@ -44,15 +41,14 @@ import type {
 	WatchCatalogHandle,
 	WatchCatalogOptions,
 } from "./types.js";
+import { watchConfigFile } from "./watch-file.js";
 
 /**
  * Watch the provider config sources for changes and emit typed
  * `ProviderCatalogChange` events.
  *
- * The file source uses `fs.watch` with debouncing (300ms) on the parent
- * directory and handles non-existent paths gracefully by watching ancestor
- * directories and chaining downward as directories are created (mirrors
- * `settingsFileWatcher.ts`). Env sources are static (read once per rebuild).
+ * The file source is watched with {@link watchConfigFile}. Env sources are
+ * static (read once per rebuild).
  *
  * @param handler - Called with the change event whenever any source changes.
  * @param opts - Required environment, optional path overrides and legacy opt-ins
@@ -68,10 +64,10 @@ export function watchResolvedProviderCatalog(
 	const env = opts.envVars;
 	const logger = opts.logger;
 
-	// Assemble the watchable sources: file (watchable) + env fragments
-	// (static) + the legacy Positron layers the loader opted into.
+	// Assemble the sources: file + env fragments (static) + the legacy Positron
+	// layers the loader opted into.
 	const sourceProviders: ProviderConfigSourceProvider[] = [
-		createFileSourceProvider(configPath, logger),
+		{ read: () => readFileConfig(configPath) },
 		createEnvSourceProvider("enforced", opts.enforcedEnvVar ?? ENFORCED_ENV_VAR, env),
 		createEnvSourceProvider("default", opts.defaultEnvVar ?? DEFAULT_ENV_VAR, env),
 		// PROVIDER-SETTINGS-MIGRATION(legacy-positron)
@@ -122,25 +118,35 @@ export function watchResolvedProviderCatalog(
 		}
 	}
 
+	// One rebuild at a time, so a slow read can't replace a newer snapshot.
+	let rebuilds: Promise<void> = Promise.resolve();
+	const queueRebuild = (): Promise<void> => {
+		rebuilds = rebuilds.then(rebuild);
+		return rebuilds;
+	};
+
 	const debouncedRebuild = () => {
 		if (disposed) return;
 		if (debounceTimer) clearTimeout(debounceTimer);
 		debounceTimer = setTimeout(() => {
 			debounceTimer = undefined;
-			if (!disposed) void rebuild();
+			if (!disposed) void queueRebuild();
 		}, 300);
 	};
 
-	// Load initial snapshot and expose its completion so callers can perform
-	// subsequent writes without racing initialization.
-	const ready = rebuild();
-
-	// Subscribe to change signals from every watchable source.
+	// Subscribe to change signals from every watchable source. The file's watcher
+	// debounces its own.
+	subscriptions.push(watchConfigFile(configPath, () => void queueRebuild(), logger));
 	for (const provider of sourceProviders) {
 		if (provider.watch) {
 			subscriptions.push(provider.watch(debouncedRebuild));
 		}
 	}
+
+	// Load the initial snapshot once subscribed, so no edit falls between the
+	// two. Its completion is exposed so callers can perform subsequent writes
+	// without racing initialization.
+	const ready = queueRebuild();
 
 	return {
 		ready,
@@ -157,100 +163,6 @@ export function watchResolvedProviderCatalog(
 // ---------------------------------------------------------------------------
 // Built-in source providers
 // ---------------------------------------------------------------------------
-
-/**
- * The `providers.json` file as a watchable `user` source. Encapsulates the
- * `fs.watch` + ancestor-chaining logic so the catalog watcher only sees a
- * `read()` + `watch(onChange)` pair.
- */
-function createFileSourceProvider(
-	configPath: string,
-	logger: LoggerLike | undefined,
-): ProviderConfigSourceProvider {
-	const filename = path.basename(configPath);
-	const dir = path.dirname(configPath);
-
-	return {
-		async read(): Promise<ProviderConfigSourceReadReport> {
-			return readFileConfig(configPath);
-		},
-
-		watch(onChange: () => void): Disposable {
-			let fileWatcher: fs.FSWatcher | undefined;
-			let ancestorWatcher: fs.FSWatcher | undefined;
-			let watchDisposed = false;
-
-			const startFileWatcher = () => {
-				if (watchDisposed) return;
-				try {
-					fileWatcher = fs.watch(dir, (_eventType, changedFilename) => {
-						if (changedFilename === filename) {
-							onChange();
-						}
-					});
-					fileWatcher.on("error", (error) => {
-						logger?.warn(`[ai-config] Watcher error: ${error.message}`);
-					});
-				} catch {
-					logger?.debug(`[ai-config] Cannot watch ${configPath} (directory does not exist)`);
-				}
-			};
-
-			const findNearestExistingAncestor = (targetDir: string): string => {
-				let current = targetDir;
-				while (!fs.existsSync(current)) {
-					const parent = path.dirname(current);
-					if (parent === current) return current;
-					current = parent;
-				}
-				return current;
-			};
-
-			const startAncestorWatcher = () => {
-				if (watchDisposed) return;
-
-				if (fs.existsSync(dir)) {
-					startFileWatcher();
-					return;
-				}
-
-				const watchTarget = findNearestExistingAncestor(dir);
-
-				try {
-					ancestorWatcher = fs.watch(watchTarget, (_eventType, changedName) => {
-						if (watchDisposed || !changedName) return;
-
-						if (fs.existsSync(dir)) {
-							ancestorWatcher?.close();
-							ancestorWatcher = undefined;
-							startFileWatcher();
-							onChange();
-						} else {
-							ancestorWatcher?.close();
-							ancestorWatcher = undefined;
-							startAncestorWatcher();
-						}
-					});
-					ancestorWatcher.on("error", (error) => {
-						logger?.warn(`[ai-config] Ancestor watcher error: ${error.message}`);
-					});
-				} catch {
-					logger?.debug(`[ai-config] Cannot watch ancestor for ${configPath}`);
-				}
-			};
-
-			startAncestorWatcher();
-
-			return {
-				dispose: () => {
-					watchDisposed = true;
-					fileWatcher?.close();
-					ancestorWatcher?.close();
-				},
-			};
-		},
-	};
-}
 
 /**
  * An env fragment (`enforced` or `default`) as a static source. Env vars do

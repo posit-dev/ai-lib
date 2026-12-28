@@ -482,7 +482,13 @@ without managing locking, atomicity or watch lifecycle.
     messages are source-agnostic (`Invalid JSONC: ...`) so hosts compose the
     user-facing "Failed to load \<path\>" prefix from source identity.
 - **Watch** debounces to coalesce rapid edits, and watches the nearest existing
-  parent directory until the config directory appears. The initial load does not
+  parent directory until the config directory appears. `watchConfigFile` owns
+  this for `providers.json` and for hosts' own settings files. It also polls
+  the file's metadata, because `fs.watch` can lose an edit for good: on macOS
+  it returns before events flow, and libuv restarts the event stream shared by
+  every directory watcher on a loop whenever one is added. A recheck after
+  startup would therefore not be enough. Edits normally arrive through
+  `fs.watch`; a lost one arrives at the next poll. The initial load does not
   emit. The handle's `ready` settles after that initial snapshot, so callers can
   safely coordinate a following mutation. It logs only newly added issues;
   clear-then-recur logs again.
