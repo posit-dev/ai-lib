@@ -238,6 +238,7 @@ export type {
 	ProviderCatalogReport,
 	ResolveProviderCatalogOptions,
 } from "./resolve-catalog.js";
+export { formatConfigIssue } from "./config-issue.js";
 export type { ConfigIssue, SourcedConfigIssue } from "./config-issue.js";
 export type { ExplainedConfigIssue, ProviderCatalogExplanation } from "./config-trace.js";
 export type {

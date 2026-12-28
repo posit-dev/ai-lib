@@ -5,7 +5,8 @@
 /**
  * Watch the provider config sources and emit typed change events.
  *
- * This is the **single, source-aware watch seam**. It watches the built-in
+ * This is the **single, source-aware watch seam**. `watchProviderConfigSources`
+ * only signals; `watchResolvedProviderCatalog` also resolves and diffs. It watches the built-in
  * sources (the `providers.json` file + the enforced/default env fragments)
  * and the legacy Positron settings layers the loader opted into (the
  * `legacyPositronSettings` reader and/or the `legacyPositronEnforcedSettings`
@@ -44,17 +45,50 @@ import type {
 import { watchConfigFile } from "./watch-file.js";
 
 /**
+ * Call `onChange` when any provider config source may have changed, without
+ * reading the sources or saying what changed. For hosts that install catalogs
+ * they load themselves: subscribe, then load, then load again on each call.
+ * Comparing with the installed catalog is the host's job, because a second
+ * snapshot here could disagree with it and hide a change.
+ *
+ * The file is watched with {@link watchConfigFile}. Env sources are static.
+ */
+export function watchProviderConfigSources(
+	onChange: () => void,
+	opts: WatchCatalogOptions,
+): Disposable {
+	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	const debounced = () => {
+		clearTimeout(debounceTimer);
+		debounceTimer = setTimeout(onChange, 300);
+	};
+
+	// The file's watcher debounces its own events.
+	const subscriptions = [
+		watchConfigFile(opts.configPath ?? PROVIDERS_CONFIG_PATH, onChange, opts.logger),
+	];
+	// PROVIDER-SETTINGS-MIGRATION(legacy-positron)
+	for (const provider of createLegacyPositronSourceProviders(opts, opts.envVars)) {
+		if (provider.watch) subscriptions.push(provider.watch(debounced));
+	}
+
+	return {
+		dispose: () => {
+			for (const subscription of subscriptions) subscription.dispose();
+			clearTimeout(debounceTimer);
+		},
+	};
+}
+
+/**
  * Watch the provider config sources for changes and emit typed
  * `ProviderCatalogChange` events.
- *
- * The file source is watched with {@link watchConfigFile}. Env sources are
- * static (read once per rebuild).
  *
  * @param handler - Called with the change event whenever any source changes.
  * @param opts - Required environment, optional path overrides and legacy opt-ins
  *   (`legacyPositronSettings` reader, `legacyPositronEnforcedSettings` flag).
- * @returns Watch handle whose readiness promise settles after the initial
- * snapshot is loaded and whose disposable remains backward compatible.
+ * @returns Watch handle whose `ready` resolves with the initial catalog, which
+ * the first change event is relative to.
  */
 export function watchResolvedProviderCatalog(
 	handler: (change: ProviderCatalogChange) => void,
@@ -75,10 +109,8 @@ export function watchResolvedProviderCatalog(
 		...createHostDefaultsSourceProviders(opts.hostDefaults),
 	];
 
-	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	let disposed = false;
 	let previous: CatalogSnapshot | undefined;
-	const subscriptions: Disposable[] = [];
 
 	// ----- Load and diff -----
 
@@ -125,37 +157,15 @@ export function watchResolvedProviderCatalog(
 		return rebuilds;
 	};
 
-	const debouncedRebuild = () => {
-		if (disposed) return;
-		if (debounceTimer) clearTimeout(debounceTimer);
-		debounceTimer = setTimeout(() => {
-			debounceTimer = undefined;
-			if (!disposed) void queueRebuild();
-		}, 300);
-	};
-
-	// Subscribe to change signals from every watchable source. The file's watcher
-	// debounces its own.
-	subscriptions.push(watchConfigFile(configPath, () => void queueRebuild(), logger));
-	for (const provider of sourceProviders) {
-		if (provider.watch) {
-			subscriptions.push(provider.watch(debouncedRebuild));
-		}
-	}
-
-	// Load the initial snapshot once subscribed, so no edit falls between the
-	// two. Its completion is exposed so callers can perform subsequent writes
-	// without racing initialization.
-	const ready = queueRebuild();
+	// Subscribe before the initial load, so no edit falls between the two.
+	const subscription = watchProviderConfigSources(() => void queueRebuild(), opts);
+	const ready = queueRebuild().then(() => previous?.catalog);
 
 	return {
 		ready,
 		dispose: () => {
 			disposed = true;
-			if (debounceTimer) clearTimeout(debounceTimer);
-			for (const sub of subscriptions) {
-				sub.dispose();
-			}
+			subscription.dispose();
 		},
 	};
 }

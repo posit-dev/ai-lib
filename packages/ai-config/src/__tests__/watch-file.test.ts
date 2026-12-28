@@ -18,6 +18,8 @@ vi.mock("fs", async (importOriginal) => {
 	return {
 		...actual,
 		watch: (directory: string, listener: (event: string, name: string) => void) => {
+			// Throws for a missing directory, as the real one does.
+			actual.statSync(directory);
 			watched.set(directory, listener);
 			return Object.assign(new EventEmitter(), { close: () => watched.delete(directory) });
 		},
@@ -86,11 +88,12 @@ describe("watchConfigFile", () => {
 		expect(watched.size).toBe(0);
 	});
 
-	it("moves its watcher to a new directory whose creation event was lost", async () => {
+	it("opens no watcher until the file's directory exists", async () => {
 		const dir = path.join(root, "a", "b");
 		const file = path.join(dir, "config.json");
 		const watcher = watchConfigFile(file, onChange, undefined);
-		expect([...watched.keys()]).toEqual([root]);
+		// Watching a busy parent instead would keep restarting the event stream.
+		expect([...watched.keys()]).toEqual([]);
 
 		await fs.mkdir(dir, { recursive: true });
 		await fs.writeFile(file, "1");

@@ -16,12 +16,17 @@ const POLL_INTERVAL_MS = 2000;
  * replaced or deleted. Neither the file nor its directory needs to exist yet.
  * Rapid edits are debounced into one call.
  *
- * Every edit made after this returns is reported, so read the file after
- * calling it, not before. `fs.watch` alone can't promise that: on macOS it
- * returns before events flow, and opening any other watcher on the same event
- * loop restarts the stream they share, losing events for all of them. Directory
- * watchers make the usual case fast, and polling the file's metadata reports
- * what they miss.
+ * Any lasting change made after this returns is reported, so read the file after
+ * calling this, not before. Intermediate states may not be: a file created and
+ * deleted between polls can pass unnoticed. `fs.watch` alone can't promise even
+ * that: on macOS it returns before events flow, and opening any other watcher on
+ * the same event loop restarts the stream they share, losing events for all of
+ * them. It makes the usual case fast, and polling the file's metadata reports
+ * what it misses.
+ *
+ * Until the directory exists there is only the poll. Watching a parent instead
+ * would mean replacing that watcher on every change there, restarting the
+ * stream each time. The poll alone doesn't keep the process alive.
  */
 export function watchConfigFile(
 	filePath: string,
@@ -34,8 +39,6 @@ export function watchConfigFile(
 	let disposed = false;
 	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
-	let fileWatcher: fs.FSWatcher | undefined;
-	let ancestorWatcher: fs.FSWatcher | undefined;
 	/** The file's metadata as of the last report. */
 	let reported = fingerprintSync(filePath);
 
@@ -51,6 +54,8 @@ export function watchConfigFile(
 		}, DEBOUNCE_MS);
 	};
 
+	let directoryWatcher = watchDirectory(dir, filename, scheduleReport, logger);
+
 	const schedulePoll = () => {
 		pollTimer = setTimeout(() => void poll(), POLL_INTERVAL_MS);
 		pollTimer.unref();
@@ -62,34 +67,12 @@ export function watchConfigFile(
 		if (disposed) return;
 		// A pending or just-made report already covers what this poll saw.
 		if (!debounceTimer && reported === baseline && current !== baseline) {
-			// The directory's creation can be missed too.
-			if (!fileWatcher) attach();
+			directoryWatcher ??= watchDirectory(dir, filename, scheduleReport, logger);
 			scheduleReport();
 		}
 		schedulePoll();
 	};
 
-	/** Watch the file's directory or, until it exists, its nearest existing ancestor. */
-	const attach = () => {
-		ancestorWatcher?.close();
-		ancestorWatcher = undefined;
-
-		if (fs.existsSync(dir)) {
-			fileWatcher = watchDirectory(dir, logger, (changedName) => {
-				if (changedName === filename) scheduleReport();
-			});
-			return;
-		}
-
-		ancestorWatcher = watchDirectory(nearestExistingAncestor(dir), logger, (changedName) => {
-			if (disposed || !changedName) return;
-			attach();
-			// The new directory may already contain the file.
-			if (fileWatcher) scheduleReport();
-		});
-	};
-
-	attach();
 	schedulePoll();
 
 	return {
@@ -97,38 +80,29 @@ export function watchConfigFile(
 			disposed = true;
 			clearTimeout(debounceTimer);
 			clearTimeout(pollTimer);
-			fileWatcher?.close();
-			ancestorWatcher?.close();
+			directoryWatcher?.close();
 		},
 	};
 }
 
-/** `fs.watch` a directory; undefined when it can't be watched. */
+/** Report events for one file in a directory; undefined when it can't be watched. */
 function watchDirectory(
 	directory: string,
+	filename: string,
+	onEvent: () => void,
 	logger: LoggerLike | undefined,
-	onEvent: (changedName: string | null) => void,
 ): fs.FSWatcher | undefined {
 	try {
-		const watcher = fs.watch(directory, (_eventType, changedName) => onEvent(changedName));
+		const watcher = fs.watch(directory, (_eventType, changedName) => {
+			if (changedName === filename) onEvent();
+		});
 		watcher.on("error", (error) => {
 			logger?.warn(`[ai-config] Error watching ${directory}: ${error.message}`);
 		});
 		return watcher;
 	} catch {
-		logger?.debug(`[ai-config] Cannot watch ${directory}`);
 		return undefined;
 	}
-}
-
-function nearestExistingAncestor(directory: string): string {
-	let current = directory;
-	while (!fs.existsSync(current)) {
-		const parent = path.dirname(current);
-		if (parent === current) return current;
-		current = parent;
-	}
-	return current;
 }
 
 function fingerprintSync(filePath: string): string {

@@ -149,12 +149,15 @@ export type WatchCatalogOptions = LoadCatalogOptions;
 /**
  * Handle returned by `watchResolvedProviderCatalog()`.
  *
- * It remains a `Disposable` and additively exposes completion of the initial
- * snapshot load so callers can synchronize mutations with watcher readiness.
+ * Use `ready` for the initial catalog rather than loading it separately: change
+ * events are relative to it, so a catalog from another load could stay stale.
  */
 export interface WatchCatalogHandle extends ConfigDisposable {
-	/** Settles after the initial catalog snapshot has been loaded. */
-	readonly ready: Promise<void>;
+	/**
+	 * Resolves with the initial catalog, or undefined if it failed to load or the
+	 * watcher was disposed first. Never rejects.
+	 */
+	readonly ready: Promise<readonly ResolvedProvider[] | undefined>;
 }
 
 // ---------------------------------------------------------------------------

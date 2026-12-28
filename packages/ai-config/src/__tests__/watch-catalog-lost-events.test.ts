@@ -9,24 +9,16 @@ import type { ConfigFileFixture } from "../../tests/helpers/config-file-fixture.
 import type { ProviderCatalogChange } from "../node/types.js";
 import { watchResolvedProviderCatalog } from "../node/watch-catalog.js";
 
-/** Holds back the result of each config read that starts while it is set. */
-const reads = vi.hoisted((): { held: Promise<void> | undefined; loaded: number } => ({
-	held: undefined,
-	loaded: 0,
-}));
+/** Results for the next config reads, in order; the real file is read once empty. */
+const reads = vi.hoisted((): { queued: Promise<string>[] } => ({ queued: [] }));
 
 // Every directory watcher loses all of its events, as macOS can do while it
 // starts or restarts a process's event stream.
 vi.mock("fs", async (importOriginal) => {
 	const actual = await importOriginal<typeof import("fs")>();
 	const { EventEmitter } = await import("node:events");
-	const readFile = async (file: string, encoding: BufferEncoding) => {
-		const { held } = reads;
-		const content = await actual.promises.readFile(file, encoding);
-		reads.loaded += 1;
-		await held;
-		return content;
-	};
+	const readFile = (file: string, encoding: BufferEncoding) =>
+		reads.queued.shift() ?? actual.promises.readFile(file, encoding);
 	return {
 		...actual,
 		promises: { ...actual.promises, readFile },
@@ -65,11 +57,13 @@ describe("watchResolvedProviderCatalog when file events are lost", () => {
 		}
 	});
 
-	it("emits an edit made while a slow initial read is still in flight", async () => {
-		await fixture.writeTypedConfig({ providers: { anthropic: { enabled: true } } });
-		let release = () => {};
-		reads.held = new Promise((resolve) => (release = resolve));
-		reads.loaded = 0;
+	it("doesn't let a slow initial read replace a newer rebuild", async () => {
+		const config = (enabled: boolean) => JSON.stringify({ providers: { anthropic: { enabled } } });
+		let finishInitialRead = (_content: string) => {};
+		reads.queued = [
+			new Promise((resolve) => (finishInitialRead = resolve)),
+			Promise.resolve(config(false)),
+		];
 		let signal = () => {};
 		const changes: ProviderCatalogChange[] = [];
 		const watcher = watchResolvedProviderCatalog((change) => changes.push(change), {
@@ -84,17 +78,16 @@ describe("watchResolvedProviderCatalog when file events are lost", () => {
 			},
 		});
 		try {
-			await vi.waitFor(() => expect(reads.loaded).toBe(1));
-			reads.held = undefined;
-			await fixture.writeTypedConfig({ providers: { anthropic: { enabled: false } } });
+			// Only the debounce elapses, not a poll. The second read is ready at
+			// once, so an overlapping rebuild would finish here, before the first.
 			signal();
 			await vi.advanceTimersByTimeAsync(300);
-			// Time for an overlapping rebuild, if one started, to finish first.
-			for (let i = 0; i < 20; i++) await fixture.readRaw();
-			release();
+			finishInitialRead(config(true));
+			await vi.advanceTimersByTimeAsync(0);
 
-			await vi.waitFor(() => expect(changes).toHaveLength(1), { interval: 100, timeout: 4000 });
-			expect(changes[0]?.catalog.find(({ id }) => id === "anthropic")?.enabled).toBe(false);
+			expect(
+				changes.map(({ catalog }) => catalog.find(({ id }) => id === "anthropic")?.enabled),
+			).toEqual([false]);
 		} finally {
 			watcher.dispose();
 		}
