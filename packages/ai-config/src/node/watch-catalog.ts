@@ -20,21 +20,11 @@
 
 import { formatConfigIssue } from "../config-issue.js";
 import type { SourcedConfigIssue } from "../config-issue.js";
-import { createHostDefaultsSourceProviders } from "../config-source.js";
-import type {
-	ProviderConfigSourceProvider,
-	ProviderConfigSourceReadReport,
-} from "../config-source.js";
 import { createLegacyPositronSourceProviders } from "../legacy-positron-settings/sources.js";
-import { resolveProviderCatalogReport } from "../resolve-catalog.js";
-import type {
-	AgentEnginesConfig,
-	LoggerLike,
-	ResolvedAgentEnginesProvenance,
-	ResolvedProvider,
-} from "../types.js";
-import { readEnvFragment, readFileConfig } from "./load-config.js";
-import { DEFAULT_ENV_VAR, ENFORCED_ENV_VAR, PROVIDERS_CONFIG_PATH } from "./paths.js";
+import type { ResolvedProvider } from "../types.js";
+import { loadProviderCatalogReport } from "./load-catalog.js";
+import type { LoadedProviderCatalogReport } from "./load-catalog.js";
+import { PROVIDERS_CONFIG_PATH } from "./paths.js";
 import type {
 	Disposable,
 	ProviderCatalogChange,
@@ -94,43 +84,20 @@ export function watchResolvedProviderCatalog(
 	handler: (change: ProviderCatalogChange) => void,
 	opts: WatchCatalogOptions,
 ): WatchCatalogHandle {
-	const configPath = opts.configPath ?? PROVIDERS_CONFIG_PATH;
-	const env = opts.envVars;
 	const logger = opts.logger;
-
-	// Assemble the sources: file + env fragments (static) + the legacy Positron
-	// layers the loader opted into.
-	const sourceProviders: ProviderConfigSourceProvider[] = [
-		{ read: () => readFileConfig(configPath) },
-		createEnvSourceProvider("enforced", opts.enforcedEnvVar ?? ENFORCED_ENV_VAR, env),
-		createEnvSourceProvider("default", opts.defaultEnvVar ?? DEFAULT_ENV_VAR, env),
-		// PROVIDER-SETTINGS-MIGRATION(legacy-positron)
-		...createLegacyPositronSourceProviders(opts, env),
-		...createHostDefaultsSourceProviders(opts.hostDefaults),
-	];
+	// Only newly added issues are logged, below. Transforms are for one-shot loads.
+	const loadOptions = { ...opts, logger: undefined, transformSource: undefined };
 
 	let disposed = false;
-	let previous: CatalogSnapshot | undefined;
+	let previous: LoadedProviderCatalogReport | undefined;
 
 	// ----- Load and diff -----
 
 	async function rebuild(): Promise<void> {
 		if (disposed) return;
 		try {
-			const reports = await Promise.all(sourceProviders.map((provider) => provider.read()));
-			const sources = reports.flatMap((report) => (report.source ? [report.source] : []));
-
-			const resolver = resolveProviderCatalogReport({
-				sources,
-				// The pure resolver cannot read Node globals.
-				envVars: env,
-			});
-			const current: CatalogSnapshot = {
-				catalog: resolver.catalog,
-				agentEngines: resolver.agentEngines,
-				agentEnginesProvenance: resolver.agentEnginesProvenance,
-				issues: [...reports.flatMap((report) => report.issues), ...resolver.issues],
-			};
+			const current = await loadProviderCatalogReport(loadOptions);
+			if (disposed) return;
 
 			for (const issue of addedIssues(previous?.issues, current.issues)) {
 				logger?.warn(formatConfigIssue(issue));
@@ -166,27 +133,6 @@ export function watchResolvedProviderCatalog(
 		dispose: () => {
 			disposed = true;
 			subscription.dispose();
-		},
-	};
-}
-
-// ---------------------------------------------------------------------------
-// Built-in source providers
-// ---------------------------------------------------------------------------
-
-/**
- * An env fragment (`enforced` or `default`) as a static source. Env vars do
- * not change within a process, so there is no `watch()` — the value is read
- * fresh on each rebuild triggered by another source.
- */
-function createEnvSourceProvider(
-	kind: "enforced" | "default",
-	envVarName: string,
-	env: Record<string, string | undefined>,
-): ProviderConfigSourceProvider {
-	return {
-		read(): ProviderConfigSourceReadReport {
-			return readEnvFragment(kind, envVarName, env);
 		},
 	};
 }
@@ -282,22 +228,14 @@ export function diffProviderCatalogs(
 	return diffs;
 }
 
-/** One rebuild's resolved state, diffed against the previous rebuild's. */
-interface CatalogSnapshot {
-	readonly catalog: readonly ResolvedProvider[];
-	readonly agentEngines: AgentEnginesConfig;
-	readonly agentEnginesProvenance: ResolvedAgentEnginesProvenance;
-	readonly issues: readonly SourcedConfigIssue[];
-}
-
 /**
  * Diff two snapshots and return change flags. Returns `undefined` if the
  * previous snapshot is unknown (initial load — no diff possible) or nothing
  * changed.
  */
 function diffSnapshots(
-	previous: CatalogSnapshot | undefined,
-	current: CatalogSnapshot,
+	previous: LoadedProviderCatalogReport | undefined,
+	current: LoadedProviderCatalogReport,
 ): ProviderCatalogChange | undefined {
 	if (!previous) {
 		// Initial load — no previous to diff against

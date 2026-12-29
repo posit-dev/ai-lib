@@ -92,4 +92,47 @@ describe("watchResolvedProviderCatalog when file events are lost", () => {
 			watcher.dispose();
 		}
 	});
+
+	it("reports nothing from a read that finishes after disposal", async () => {
+		const config = (enabled: boolean) => JSON.stringify({ providers: { anthropic: { enabled } } });
+		const heldRead = () => {
+			let finish = (_content: string) => {};
+			reads.queued.push(new Promise((resolve) => (finish = resolve)));
+			return (content: string) => finish(content);
+		};
+		let signal = () => {};
+		const changes: ProviderCatalogChange[] = [];
+		const start = () =>
+			watchResolvedProviderCatalog((change) => changes.push(change), {
+				configPath: fixture.configPath,
+				envVars: {},
+				legacyPositronSettings: {
+					get: () => undefined,
+					watch: (onChange) => {
+						signal = onChange;
+						return { dispose() {} };
+					},
+				},
+			});
+
+		const finishInitialRead = heldRead();
+		const disposedFirst = start();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(reads.queued).toHaveLength(0);
+		disposedFirst.dispose();
+		finishInitialRead(config(true));
+		expect(await disposedFirst.ready).toBeUndefined();
+
+		reads.queued = [Promise.resolve(config(true))];
+		const disposedLater = start();
+		expect(await disposedLater.ready).toBeDefined();
+		const finishRebuildRead = heldRead();
+		signal();
+		await vi.advanceTimersByTimeAsync(300);
+		expect(reads.queued).toHaveLength(0);
+		disposedLater.dispose();
+		finishRebuildRead(config(false));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(changes).toHaveLength(0);
+	});
 });

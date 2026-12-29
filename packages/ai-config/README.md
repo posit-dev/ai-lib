@@ -250,7 +250,9 @@ await mutateProvidersConfig((current) => ({
 
 #### `watchResolvedProviderCatalog(handler, opts): WatchCatalogHandle`
 
-The catalog watch seam. Debounced (~300ms) file watch (`fs.watch` plus a metadata poll that catches edits whose events are lost) that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` resolves with the initial catalog, which change events are relative to, so use it instead of loading separately. `.dispose()` stops watching.
+The catalog watch seam. Debounced (~300ms) file watch (`fs.watch` plus a metadata poll that catches edits whose events are lost) that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` resolves with the initial catalog, which change events are relative to, so use it instead of loading separately. It resolves `undefined` if the load fails or the watcher is disposed first. `.dispose()` stops watching.
+
+The initial issues and `agentEngines` aren't reported anywhere, so this suits hosts that only need those as they change. A host that needs their initial values should load and diff for itself, signalled by `watchProviderConfigSources()`.
 
 ```ts
 const sub = watchResolvedProviderCatalog(
@@ -263,6 +265,8 @@ const sub = watchResolvedProviderCatalog(
   },
   { envVars: process.env },
 );
+const initialCatalog = await sub.ready;
+if (initialCatalog) reregisterProviders(initialCatalog);
 // later:
 sub.dispose();
 ```

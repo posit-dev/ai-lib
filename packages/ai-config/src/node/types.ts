@@ -151,6 +151,10 @@ export type WatchCatalogOptions = LoadCatalogOptions;
  *
  * Use `ready` for the initial catalog rather than loading it separately: change
  * events are relative to it, so a catalog from another load could stay stale.
+ *
+ * It covers the providers only. Initial issues and `agentEngines` are never
+ * reported, so a host that needs them must load and diff for itself, with
+ * `watchProviderConfigSources()` as its signal.
  */
 export interface WatchCatalogHandle extends ConfigDisposable {
 	/**
