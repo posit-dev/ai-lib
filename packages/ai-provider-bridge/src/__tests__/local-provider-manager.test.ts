@@ -76,6 +76,30 @@ describe("LocalProviderManager", () => {
 			expect(options.watchSettings).toHaveBeenCalledWith(expect.any(Function));
 		});
 
+		it("picks up an endpoint saved while the initial read is in flight", async () => {
+			let saved = "http://localhost:1111/v1";
+			let notify = () => {};
+			vi.mocked(options.watchSettings).mockImplementation((onChange) => {
+				notify = onChange;
+				return { dispose() {} };
+			});
+			vi.mocked(options.readSettings).mockImplementationOnce(async () => {
+				const read = { providers: { ollama: { endpoint: saved } } };
+				saved = "http://localhost:2222/v1";
+				notify();
+				return read;
+			});
+			vi.mocked(options.readSettings).mockImplementation(async () => ({
+				providers: { ollama: { endpoint: saved } },
+			}));
+
+			await manager.initialize();
+
+			await vi.waitFor(() =>
+				expect(manager.getEndpoint("ollama")).toBe("http://localhost:2222/v1"),
+			);
+		});
+
 		it("starts a feature-gate watcher", async () => {
 			await manager.initialize();
 			expect(options.watchEnabled).toHaveBeenCalledWith(expect.any(Function));

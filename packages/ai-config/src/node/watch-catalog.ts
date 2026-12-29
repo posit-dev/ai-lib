@@ -5,7 +5,8 @@
 /**
  * Watch the provider config sources and emit typed change events.
  *
- * This is the **single, source-aware watch seam**. It watches the built-in
+ * This is the **single, source-aware watch seam**. `watchProviderConfigSources`
+ * only signals; `watchResolvedProviderCatalog` also resolves and diffs. It watches the built-in
  * sources (the `providers.json` file + the enforced/default env fragments)
  * and the legacy Positron settings layers the loader opted into (the
  * `legacyPositronSettings` reader and/or the `legacyPositronEnforcedSettings`
@@ -17,26 +18,13 @@
  * event.
  */
 
-import * as fs from "fs";
-import * as path from "path";
-
 import { formatConfigIssue } from "../config-issue.js";
 import type { SourcedConfigIssue } from "../config-issue.js";
-import { createHostDefaultsSourceProviders } from "../config-source.js";
-import type {
-	ProviderConfigSourceProvider,
-	ProviderConfigSourceReadReport,
-} from "../config-source.js";
 import { createLegacyPositronSourceProviders } from "../legacy-positron-settings/sources.js";
-import { resolveProviderCatalogReport } from "../resolve-catalog.js";
-import type {
-	AgentEnginesConfig,
-	LoggerLike,
-	ResolvedAgentEnginesProvenance,
-	ResolvedProvider,
-} from "../types.js";
-import { readEnvFragment, readFileConfig } from "./load-config.js";
-import { DEFAULT_ENV_VAR, ENFORCED_ENV_VAR, PROVIDERS_CONFIG_PATH } from "./paths.js";
+import type { ResolvedProvider } from "../types.js";
+import { loadProviderCatalogReport } from "./load-catalog.js";
+import type { LoadedProviderCatalogReport } from "./load-catalog.js";
+import { PROVIDERS_CONFIG_PATH } from "./paths.js";
 import type {
 	Disposable,
 	ProviderCatalogChange,
@@ -44,65 +32,72 @@ import type {
 	WatchCatalogHandle,
 	WatchCatalogOptions,
 } from "./types.js";
+import { watchConfigFile } from "./watch-file.js";
+
+/**
+ * Call `onChange` when any provider config source may have changed, without
+ * reading the sources or saying what changed. For hosts that install catalogs
+ * they load themselves: subscribe, then load, then load again on each call.
+ * Comparing with the installed catalog is the host's job, because a second
+ * snapshot here could disagree with it and hide a change.
+ *
+ * The file is watched with {@link watchConfigFile}. Env sources are static.
+ */
+export function watchProviderConfigSources(
+	onChange: () => void,
+	opts: WatchCatalogOptions,
+): Disposable {
+	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
+	const debounced = () => {
+		clearTimeout(debounceTimer);
+		debounceTimer = setTimeout(onChange, 300);
+	};
+
+	// The file's watcher debounces its own events.
+	const subscriptions = [
+		watchConfigFile(opts.configPath ?? PROVIDERS_CONFIG_PATH, onChange, opts.logger),
+	];
+	// PROVIDER-SETTINGS-MIGRATION(legacy-positron)
+	for (const provider of createLegacyPositronSourceProviders(opts, opts.envVars)) {
+		if (provider.watch) subscriptions.push(provider.watch(debounced));
+	}
+
+	return {
+		dispose: () => {
+			for (const subscription of subscriptions) subscription.dispose();
+			clearTimeout(debounceTimer);
+		},
+	};
+}
 
 /**
  * Watch the provider config sources for changes and emit typed
  * `ProviderCatalogChange` events.
  *
- * The file source uses `fs.watch` with debouncing (300ms) on the parent
- * directory and handles non-existent paths gracefully by watching ancestor
- * directories and chaining downward as directories are created (mirrors
- * `settingsFileWatcher.ts`). Env sources are static (read once per rebuild).
- *
  * @param handler - Called with the change event whenever any source changes.
  * @param opts - Required environment, optional path overrides and legacy opt-ins
  *   (`legacyPositronSettings` reader, `legacyPositronEnforcedSettings` flag).
- * @returns Watch handle whose readiness promise settles after the initial
- * snapshot is loaded and whose disposable remains backward compatible.
+ * @returns Watch handle whose `ready` resolves with the initial catalog, which
+ * the first change event is relative to.
  */
 export function watchResolvedProviderCatalog(
 	handler: (change: ProviderCatalogChange) => void,
 	opts: WatchCatalogOptions,
 ): WatchCatalogHandle {
-	const configPath = opts.configPath ?? PROVIDERS_CONFIG_PATH;
-	const env = opts.envVars;
 	const logger = opts.logger;
+	// Only newly added issues are logged, below. Transforms are for one-shot loads.
+	const loadOptions = { ...opts, logger: undefined, transformSource: undefined };
 
-	// Assemble the watchable sources: file (watchable) + env fragments
-	// (static) + the legacy Positron layers the loader opted into.
-	const sourceProviders: ProviderConfigSourceProvider[] = [
-		createFileSourceProvider(configPath, logger),
-		createEnvSourceProvider("enforced", opts.enforcedEnvVar ?? ENFORCED_ENV_VAR, env),
-		createEnvSourceProvider("default", opts.defaultEnvVar ?? DEFAULT_ENV_VAR, env),
-		// PROVIDER-SETTINGS-MIGRATION(legacy-positron)
-		...createLegacyPositronSourceProviders(opts, env),
-		...createHostDefaultsSourceProviders(opts.hostDefaults),
-	];
-
-	let debounceTimer: ReturnType<typeof setTimeout> | undefined;
 	let disposed = false;
-	let previous: CatalogSnapshot | undefined;
-	const subscriptions: Disposable[] = [];
+	let previous: LoadedProviderCatalogReport | undefined;
 
 	// ----- Load and diff -----
 
 	async function rebuild(): Promise<void> {
 		if (disposed) return;
 		try {
-			const reports = await Promise.all(sourceProviders.map((provider) => provider.read()));
-			const sources = reports.flatMap((report) => (report.source ? [report.source] : []));
-
-			const resolver = resolveProviderCatalogReport({
-				sources,
-				// The pure resolver cannot read Node globals.
-				envVars: env,
-			});
-			const current: CatalogSnapshot = {
-				catalog: resolver.catalog,
-				agentEngines: resolver.agentEngines,
-				agentEnginesProvenance: resolver.agentEnginesProvenance,
-				issues: [...reports.flatMap((report) => report.issues), ...resolver.issues],
-			};
+			const current = await loadProviderCatalogReport(loadOptions);
+			if (disposed) return;
 
 			for (const issue of addedIssues(previous?.issues, current.issues)) {
 				logger?.warn(formatConfigIssue(issue));
@@ -122,149 +117,22 @@ export function watchResolvedProviderCatalog(
 		}
 	}
 
-	const debouncedRebuild = () => {
-		if (disposed) return;
-		if (debounceTimer) clearTimeout(debounceTimer);
-		debounceTimer = setTimeout(() => {
-			debounceTimer = undefined;
-			if (!disposed) void rebuild();
-		}, 300);
+	// One rebuild at a time, so a slow read can't replace a newer snapshot.
+	let rebuilds: Promise<void> = Promise.resolve();
+	const queueRebuild = (): Promise<void> => {
+		rebuilds = rebuilds.then(rebuild);
+		return rebuilds;
 	};
 
-	// Load initial snapshot and expose its completion so callers can perform
-	// subsequent writes without racing initialization.
-	const ready = rebuild();
-
-	// Subscribe to change signals from every watchable source.
-	for (const provider of sourceProviders) {
-		if (provider.watch) {
-			subscriptions.push(provider.watch(debouncedRebuild));
-		}
-	}
+	// Subscribe before the initial load, so no edit falls between the two.
+	const subscription = watchProviderConfigSources(() => void queueRebuild(), opts);
+	const ready = queueRebuild().then(() => previous?.catalog);
 
 	return {
 		ready,
 		dispose: () => {
 			disposed = true;
-			if (debounceTimer) clearTimeout(debounceTimer);
-			for (const sub of subscriptions) {
-				sub.dispose();
-			}
-		},
-	};
-}
-
-// ---------------------------------------------------------------------------
-// Built-in source providers
-// ---------------------------------------------------------------------------
-
-/**
- * The `providers.json` file as a watchable `user` source. Encapsulates the
- * `fs.watch` + ancestor-chaining logic so the catalog watcher only sees a
- * `read()` + `watch(onChange)` pair.
- */
-function createFileSourceProvider(
-	configPath: string,
-	logger: LoggerLike | undefined,
-): ProviderConfigSourceProvider {
-	const filename = path.basename(configPath);
-	const dir = path.dirname(configPath);
-
-	return {
-		async read(): Promise<ProviderConfigSourceReadReport> {
-			return readFileConfig(configPath);
-		},
-
-		watch(onChange: () => void): Disposable {
-			let fileWatcher: fs.FSWatcher | undefined;
-			let ancestorWatcher: fs.FSWatcher | undefined;
-			let watchDisposed = false;
-
-			const startFileWatcher = () => {
-				if (watchDisposed) return;
-				try {
-					fileWatcher = fs.watch(dir, (_eventType, changedFilename) => {
-						if (changedFilename === filename) {
-							onChange();
-						}
-					});
-					fileWatcher.on("error", (error) => {
-						logger?.warn(`[ai-config] Watcher error: ${error.message}`);
-					});
-				} catch {
-					logger?.debug(`[ai-config] Cannot watch ${configPath} (directory does not exist)`);
-				}
-			};
-
-			const findNearestExistingAncestor = (targetDir: string): string => {
-				let current = targetDir;
-				while (!fs.existsSync(current)) {
-					const parent = path.dirname(current);
-					if (parent === current) return current;
-					current = parent;
-				}
-				return current;
-			};
-
-			const startAncestorWatcher = () => {
-				if (watchDisposed) return;
-
-				if (fs.existsSync(dir)) {
-					startFileWatcher();
-					return;
-				}
-
-				const watchTarget = findNearestExistingAncestor(dir);
-
-				try {
-					ancestorWatcher = fs.watch(watchTarget, (_eventType, changedName) => {
-						if (watchDisposed || !changedName) return;
-
-						if (fs.existsSync(dir)) {
-							ancestorWatcher?.close();
-							ancestorWatcher = undefined;
-							startFileWatcher();
-							onChange();
-						} else {
-							ancestorWatcher?.close();
-							ancestorWatcher = undefined;
-							startAncestorWatcher();
-						}
-					});
-					ancestorWatcher.on("error", (error) => {
-						logger?.warn(`[ai-config] Ancestor watcher error: ${error.message}`);
-					});
-				} catch {
-					logger?.debug(`[ai-config] Cannot watch ancestor for ${configPath}`);
-				}
-			};
-
-			startAncestorWatcher();
-
-			return {
-				dispose: () => {
-					watchDisposed = true;
-					fileWatcher?.close();
-					ancestorWatcher?.close();
-				},
-			};
-		},
-	};
-}
-
-/**
- * An env fragment (`enforced` or `default`) as a static source. Env vars do
- * not change within a process, so there is no `watch()` — the value is read
- * fresh on each rebuild triggered by another source.
- */
-function createEnvSourceProvider(
-	kind: "enforced" | "default",
-	envVarName: string,
-	env: Record<string, string | undefined>,
-): ProviderConfigSourceProvider {
-	return {
-		read(): ProviderConfigSourceReadReport {
-			return readEnvFragment(kind, envVarName, env);
+			subscription.dispose();
 		},
 	};
 }
@@ -360,22 +228,14 @@ export function diffProviderCatalogs(
 	return diffs;
 }
 
-/** One rebuild's resolved state, diffed against the previous rebuild's. */
-interface CatalogSnapshot {
-	readonly catalog: readonly ResolvedProvider[];
-	readonly agentEngines: AgentEnginesConfig;
-	readonly agentEnginesProvenance: ResolvedAgentEnginesProvenance;
-	readonly issues: readonly SourcedConfigIssue[];
-}
-
 /**
  * Diff two snapshots and return change flags. Returns `undefined` if the
  * previous snapshot is unknown (initial load — no diff possible) or nothing
  * changed.
  */
 function diffSnapshots(
-	previous: CatalogSnapshot | undefined,
-	current: CatalogSnapshot,
+	previous: LoadedProviderCatalogReport | undefined,
+	current: LoadedProviderCatalogReport,
 ): ProviderCatalogChange | undefined {
 	if (!previous) {
 		// Initial load — no previous to diff against

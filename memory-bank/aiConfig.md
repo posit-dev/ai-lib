@@ -481,11 +481,24 @@ without managing locking, atomicity or watch lifecycle.
     from the text, since `jsonc-parser` only carries offsets). Whole-source
     messages are source-agnostic (`Invalid JSONC: ...`) so hosts compose the
     user-facing "Failed to load \<path\>" prefix from source identity.
-- **Watch** debounces to coalesce rapid edits, and watches the nearest existing
-  parent directory until the config directory appears. The initial load does not
-  emit. The handle's `ready` settles after that initial snapshot, so callers can
-  safely coordinate a following mutation. It logs only newly added issues;
-  clear-then-recur logs again.
+- **Watching a file.** `watchConfigFile` serves `providers.json` and hosts' own
+  settings files, debouncing rapid edits. It pairs `fs.watch` with a poll of the
+  file's metadata, because `fs.watch` can lose an edit for good: on macOS it
+  returns before events flow, and libuv restarts the event stream shared by
+  every directory watcher on a loop whenever one is added. A recheck after
+  startup would therefore not be enough. A lasting change always arrives, at the
+  next poll if its event was lost; intermediate states may not. Until the file's
+  directory exists only the poll runs, so the first save there is a little
+  slower. Watching a parent directory instead was rejected: that watcher has to
+  be replaced on every change in the parent, which restarts the stream.
+- **Watching the catalog.** Whoever installs the catalog must diff against what
+  it installed. A second snapshot can disagree with it, for example when an edit
+  is reverted between two reads, and then hides the change for good. So
+  `watchProviderConfigSources` only signals, for hosts that load for themselves:
+  subscribe, then load. `watchResolvedProviderCatalog` keeps the snapshot
+  itself. Its `ready` resolves with the initial catalog, and its consumers must
+  use that one rather than loading separately. It does not emit the initial
+  load, and logs only newly added issues; clear-then-recur logs again.
 - **Mutate failures are typed.** When the existing file fails to parse or
   validate, or the mutator's result fails validation, `mutateProvidersConfig`
   rejects with `ProvidersConfigInvalidError`: `configPath`, `phase`

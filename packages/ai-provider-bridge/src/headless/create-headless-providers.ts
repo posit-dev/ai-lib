@@ -4,11 +4,7 @@
 
 import type { ModelMessage } from "ai";
 import type { ResolvedProvider } from "ai-config";
-import {
-	loadResolvedProviderCatalog,
-	PROVIDERS_CONFIG_PATH,
-	watchResolvedProviderCatalog,
-} from "ai-config/node";
+import { PROVIDERS_CONFIG_PATH, watchResolvedProviderCatalog } from "ai-config/node";
 import type { LoadCatalogOptions } from "ai-config/node";
 
 import { POSIT_AI_DEFAULTS } from "../provider-defaults.js";
@@ -75,10 +71,11 @@ export function createHeadlessProviders(options: HeadlessProvidersOptions): Head
 				listener(forwarded);
 			}
 		}, loadOptions);
-		await watcher.ready;
+		const initial = await watcher.ready;
 		assertNotDisposed();
-		const loaded = await loadResolvedProviderCatalog(loadOptions);
-		catalog ??= loaded;
+		// A change may already have replaced it.
+		catalog ??= initial;
+		if (!catalog) throw new Error("Failed to load the provider catalog");
 		return catalog;
 	}
 

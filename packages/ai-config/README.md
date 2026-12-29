@@ -248,9 +248,11 @@ await mutateProvidersConfig((current) => ({
 
 `MutateConfigOptions`: `configPath?`, `logger?`.
 
-#### `watchResolvedProviderCatalog(handler, opts): Disposable & { ready: Promise<void> }`
+#### `watchResolvedProviderCatalog(handler, opts): WatchCatalogHandle`
 
-The single watch seam. Debounced (~300ms), ancestor-aware `fs.watch` that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` settles once that initial snapshot is loaded, and `.dispose()` stops watching.
+The catalog watch seam. Debounced (~300ms) file watch (`fs.watch` plus a metadata poll that catches edits whose events are lost) that reloads and compares the catalog, the resolved `agentEngines` and their provenance, and the complete issue snapshot. Issue comparison is order-insensitive and structural. The watcher emits issue-only add and clear transitions, and logs only newly added/changed issues; a persistent identical issue is quiet until it clears and recurs. The initial load doesn't emit. Returns a handle: `ready` resolves with the initial catalog, which change events are relative to, so use it instead of loading separately. It resolves `undefined` if the load fails or the watcher is disposed first. `.dispose()` stops watching.
+
+The initial issues and `agentEngines` aren't reported anywhere, so this suits hosts that only need those as they change. A host that needs their initial values should load and diff for itself, signalled by `watchProviderConfigSources()`.
 
 ```ts
 const sub = watchResolvedProviderCatalog(
@@ -263,11 +265,21 @@ const sub = watchResolvedProviderCatalog(
   },
   { envVars: process.env },
 );
+const initialCatalog = await sub.ready;
+if (initialCatalog) reregisterProviders(initialCatalog);
 // later:
 sub.dispose();
 ```
 
 `WatchCatalogOptions` extends `LoadCatalogOptions`. The `ProviderCatalogChange` event carries the full new `catalog`, `agentEngines`, `agentEnginesProvenance`, complete `issues`, and five flags: `enabledChanged`, `connectionChanged`, `modelsChanged`, `agentEnginesChanged`, and `issuesChanged`.
+
+#### `watchProviderConfigSources(onChange, opts): Disposable`
+
+The same sources as a bare change signal. For hosts that load, diff and install catalogs themselves: subscribe, load once, then load again on each call.
+
+#### `watchConfigFile(filePath, onChange, logger): Disposable`
+
+The file watch behind both, for a host's own settings files. The file and its directory needn't exist yet. Read the file after calling it, so no edit falls between the two.
 
 #### `diffProviderCatalogs(previous, current): readonly ProviderCatalogEntryDiff[]`
 
@@ -334,7 +346,7 @@ Config flows through **assemble sources → resolve → watch**:
 
 1. **Assemble sources**: the node seam reads a report from each user/env/legacy layer. The user file is salvaged block-by-block; admin fragments are salvaged tolerantly (unknown keys removed, invalid blocks dropped, warnings only); an unusable payload is ignored whole.
 2. **Resolve** (`resolveProviderCatalogReport`): rank the sources by kind (`enforced` > `legacy-positron-enforced` > connection env > `user` > `legacy-positron` > `default`), fold them low → high, runtime-validate the result, and return the catalog plus any overlay-drop issues.
-3. **Watch** (`watchResolvedProviderCatalog`): debounced (~300ms), ancestor-aware watch over every source that re-resolves and structurally diffs the catalog, `agentEngines` and issue snapshots.
+3. **Watch** (`watchResolvedProviderCatalog`): debounced (~300ms) watch over every source that re-resolves and structurally diffs the catalog, `agentEngines` and issue snapshots.
 
 The file read path parses JSONC and degrades gracefully: syntax failures become issues and `{}`;
 schema failures salvage valid siblings. Serialized environment fragments remain strict JSON.

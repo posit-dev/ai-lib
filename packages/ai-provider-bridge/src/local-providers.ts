@@ -94,23 +94,32 @@ export class LocalProviderManager {
 	}
 
 	/**
-	 * Read disk + start file watcher and feature-gate watcher.
+	 * Start file watcher and feature-gate watcher + read disk.
 	 * Must be called before getEndpoint()/setEndpoint()/clearEndpoint().
 	 */
 	async initialize(): Promise<void> {
-		await this.reloadLocalProviderEndpoints();
-
+		// Subscribe before reading, so no edit falls between the two. Reloads run in
+		// order, so a slow read can't replace a newer one.
+		let reloads: Promise<unknown> = Promise.resolve();
+		const reload = () => {
+			const changed = reloads.then(() => this.reloadLocalProviderEndpoints());
+			reloads = changed;
+			return changed;
+		};
 		this.settingsWatcher = this.options.watchSettings(() => {
-			void this.reloadLocalProviderEndpoints().then((changed) => {
+			void reload().then((changed) => {
 				if (changed.length > 0) {
 					this.fireChange(changed);
 				}
 			});
 		});
+		const initialRead = reload();
 
 		this.enabledWatcher = this.options.watchEnabled(() => {
 			this.fireChange([...LOCAL_PROVIDER_IDS]);
 		});
+
+		await initialRead;
 	}
 
 	/**

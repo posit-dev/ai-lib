@@ -17,6 +17,10 @@ import { createHeadlessProviders } from "../create-headless-providers.js";
 import type { HeadlessCatalogChange, HeadlessProviders } from "../types.js";
 
 const watchers = vi.hoisted(() => [] as { disposed: boolean }[]);
+/** Runs once the watcher has its baseline, before the caller learns of it. */
+const afterBaseline = vi.hoisted((): { run: (() => Promise<void>) | undefined } => ({
+	run: undefined,
+}));
 
 vi.mock("ai-config/node", async (importOriginal) => {
 	const original = await importOriginal<typeof import("ai-config/node")>();
@@ -29,7 +33,11 @@ vi.mock("ai-config/node", async (importOriginal) => {
 			const record = { disposed: false };
 			watchers.push(record);
 			return {
-				ready: handle.ready,
+				ready: handle.ready.then(async (baseline) => {
+					await afterBaseline.run?.();
+					afterBaseline.run = undefined;
+					return baseline;
+				}),
 				dispose: () => {
 					record.disposed = true;
 					handle.dispose();
@@ -158,6 +166,19 @@ describe("createHeadlessProviders", () => {
 		await vi.waitFor(() => expect(changes).toHaveLength(1), { timeout: 5000 });
 		expect(changes[0]?.enabledChanged).toBe(true);
 		expect(changes[0]?.catalog.find((entry) => entry.id === customId)?.enabled).toBe(false);
+	});
+
+	it("follows an edit made and reverted while the catalog first loads", async () => {
+		await writeProviders(customEntry({ enabled: false }));
+		afterBaseline.run = () => writeProviders(customEntry());
+		const headless = create();
+		const enabled = async () =>
+			(await headless.getCatalog()).find(({ id }) => id === customId)?.enabled;
+		await enabled();
+
+		await writeProviders(customEntry({ enabled: false }));
+
+		await vi.waitFor(async () => expect(await enabled()).toBe(false), { timeout: 4000 });
 	});
 
 	it("stops notifying a disposed listener", async () => {
