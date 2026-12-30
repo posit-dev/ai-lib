@@ -37,6 +37,28 @@ export function mergeProviderTools(
 }
 
 /**
+ * Mark the named function tools `strict`, for a route whose endpoint enforces
+ * strict function tools (see `ModelClientChatParams.strictTools`). Names
+ * absent from the toolset, or naming a provider-defined tool, are ignored.
+ * Returns the toolset unchanged when no names are given.
+ */
+export function withStrictTools(
+	tools: Record<string, AiToolWithJsonSchema> | undefined,
+	names: readonly string[] | undefined,
+): Record<string, AiToolWithJsonSchema> | undefined {
+	if (!tools || !names?.length) return tools;
+	const strict: Record<string, AiToolWithJsonSchema> = { ...tools };
+	for (const name of names) {
+		const tool = strict[name];
+		// Provider-defined tools have fixed schemas and can't be strict.
+		if (tool && (tool.type === undefined || tool.type === "function")) {
+			strict[name] = { ...tool, strict: true };
+		}
+	}
+	return strict;
+}
+
+/**
  * Options for the OpenAI Responses `web_search` hosted tool.
  *
  * Only the options a caller is allowed to steer appear here; everything else

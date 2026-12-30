@@ -27,7 +27,7 @@ import {
 } from "./ai-sdk-helpers.js";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
 import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching.js";
-import { mergeOpenAIWebSearchTool } from "./provider-tools.js";
+import { mergeOpenAIWebSearchTool, withStrictTools } from "./provider-tools.js";
 import { withRawHttpLogging } from "./raw-http-logging.js";
 
 export type OpenAIApiMode = "completions" | "responses";
@@ -49,6 +49,12 @@ export interface OpenAIClientConfig {
 	 */
 	customFetch?: (delegate: typeof globalThis.fetch) => typeof globalThis.fetch;
 	customHeaders?: Record<string, string>;
+	/**
+	 * Whether the endpoint is OpenAI's own API, which enforces `strict`
+	 * function tools on the Responses route. Compatible servers leave it unset,
+	 * so `strictTools` is ignored for them.
+	 */
+	enforcesStrictTools?: boolean;
 }
 
 export class OpenAIClient implements ModelClient {
@@ -57,6 +63,7 @@ export class OpenAIClient implements ModelClient {
 	private readonly apiMode: OpenAIApiMode;
 	private readonly customFetch?: (delegate: typeof globalThis.fetch) => typeof globalThis.fetch;
 	private readonly customHeaders?: Record<string, string>;
+	private readonly enforcesStrictTools: boolean;
 
 	constructor(config: OpenAIClientConfig) {
 		this.apiKey = config.apiKey;
@@ -64,6 +71,7 @@ export class OpenAIClient implements ModelClient {
 		this.apiMode = config.apiMode;
 		this.customFetch = config.customFetch;
 		this.customHeaders = config.customHeaders;
+		this.enforcesStrictTools = config.enforcesStrictTools === true;
 	}
 
 	async chat(params: ModelClientChatParams): Promise<AsyncIterable<LMStreamPart>> {
@@ -110,7 +118,12 @@ export class OpenAIClient implements ModelClient {
 		// both `tools` and `toolChoice`. Compute it before any cancellation
 		// registration below: a rejected merge (provider-tool name collision)
 		// throws synchronously and must not leak the abort subscription.
-		const tools = mergeOpenAIWebSearchTool(params.tools, params.webSearchEnabled === true);
+		const tools = mergeOpenAIWebSearchTool(
+			this.enforcesStrictTools && effectiveApiMode === "responses"
+				? withStrictTools(params.tools, params.strictTools)
+				: params.tools,
+			params.webSearchEnabled === true,
+		);
 
 		// Per-request routing override wins over the constructor value. The URL is
 		// trusted as given — bare-host correction happens at the config seam

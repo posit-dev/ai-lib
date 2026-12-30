@@ -124,6 +124,7 @@ const openAIClientFactory: ClientFactory = (credentials) => {
 		baseUrl: credentials.baseUrl,
 		apiMode: "responses",
 		customHeaders: credentials.customHeaders,
+		enforcesStrictTools: true,
 	});
 };
 

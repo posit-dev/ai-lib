@@ -120,6 +120,15 @@ export interface ModelClientChatParams {
 	 */
 	toolLedger?: ToolLedger;
 	/**
+	 * Names of tools in `tools` whose arguments the host wants constrained to
+	 * their input schema (OpenAI `strict` function tools). Clients apply it
+	 * only where the endpoint enforces it: OpenAI's own Responses API and
+	 * Bedrock Mantle Responses. Every other route ignores it. Each named schema
+	 * must meet strict mode's rules (every property required, every object
+	 * `additionalProperties: false`), or those endpoints reject the request.
+	 */
+	strictTools?: readonly string[];
+	/**
 	 * Deferred declarations and the tool results that load them. Claude routes
 	 * require `toolLedger` and append these declarations to the ledger's, with
 	 * no shared names. `tools` stays the full callable set: a deferred tool in
