@@ -116,8 +116,8 @@ the table's lookup, precedence and fallback once.
   URLs, headers or bodies.
 - Require empty stderr and no unexpected Vitest `stdout |` or `stderr |`
   sections. Capture and assert intentional output locally.
-- Run the affected workspace tests, `npm run check-types` and
-  `npm run format:check`, plus bridge lint when relevant.
+- Run the affected workspace tests, `pnpm run check-types` and
+  `pnpm run format:check`, plus bridge lint when relevant.
 
 ## Memory bank
 
