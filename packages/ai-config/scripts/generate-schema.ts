@@ -12,7 +12,7 @@
  * `assistant.posit.co/schemas/providers.schema.json`, and by anyone pointing
  * an editor at it directly.
  *
- * Usage: npx tsx scripts/generate-schema.ts
+ * Usage: pnpm exec tsx scripts/generate-schema.ts
  */
 
 import * as fs from "fs/promises";

@@ -12,27 +12,29 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - uses: pnpm/action-setup@v4
+
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: "npm"
+          cache: "pnpm"
 
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
 
       # The AI SDK family pins @ai-sdk/provider and @ai-sdk/provider-utils
       # exactly, so updating one family member without the others splits them
       # into nested copies whose nominally-branded types no longer interop.
       - name: Check AI SDK packages resolve to single copies
-        run: npm run check-ai-sdk-single-copy
+        run: pnpm run check-ai-sdk-single-copy
 
       - name: Check formatting
-        run: npm run format:check
+        run: pnpm run format:check
 
       - name: Lint
-        run: npm run lint -w ai-provider-bridge
+        run: pnpm --filter ai-provider-bridge run lint
 
       - name: Build
-        run: npm run build
+        run: pnpm run build
 
       # generate-schema emits providers.schema.json (the package export, read
       # by editors, the hosted assistant.posit.co endpoint, and the Assistant
@@ -42,15 +44,14 @@ jobs:
       # would always pass.
       - name: Check generated schema artifact is up to date
         run: |
-          npm run generate-schema -w ai-config
+          pnpm --filter ai-config run generate-schema
           git diff --exit-code HEAD -- packages/ai-config/providers.schema.json
 
       - name: Type check
-        run: npm run check-types -w ai-provider-bridge
+        run: pnpm --filter ai-provider-bridge run check-types
 
-      # The root has no TypeScript install, so this borrows the bridge's compiler.
       - name: Shape and contract guards
-        run: npm exec -w ai-provider-bridge -- tsc -p ../../typechecks/tsconfig.json
+        run: pnpm exec tsc -p typechecks/tsconfig.json
 
       - name: Test
-        run: npm test
+        run: pnpm test

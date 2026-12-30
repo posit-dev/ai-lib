@@ -1,0 +1,22 @@
+packages:
+  - packages/*
+
+# Don't install versions released less than 7 days ago (in minutes), to reduce
+# the risk of installing a compromised release.
+minimumReleaseAge: 10080
+
+# No automatic peer installs, matching npm's legacy-peer-deps.
+autoInstallPeers: false
+
+# Hosts nest this repository inside their own pnpm workspace. A `pnpm run`
+# started inside the submodule finds this file and treats ai-lib as the
+# workspace root, so the default check would install a second copy of the
+# dependencies here. A run nested in a host script uses the host's settings.
+verifyDepsBeforeRun: false
+
+allowBuilds:
+  esbuild: true
+
+# Download the version pinned in package.json's packageManager when the
+# running pnpm differs.
+pmOnFail: download

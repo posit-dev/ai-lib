@@ -65,8 +65,8 @@
     ]
   },
   "dependencies": {
-    "ai-config": "*",
-    "ai-credentials": "*",
+    "ai-config": "workspace:*",
+    "ai-credentials": "workspace:*",
     "@ai-sdk/amazon-bedrock": "^5.0.142",
     "@ai-sdk/anthropic": "^4.0.105",
     "@ai-sdk/deepseek": "^3.0.87",
@@ -114,5 +114,11 @@
     "url": "https://github.com/posit-dev/ai-provider-bridge",
     "directory": "packages/ai-provider-bridge"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "onFail": "error"
+    }
+  }
 }

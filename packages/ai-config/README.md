@@ -357,14 +357,16 @@ schema failures salvage valid siblings. Serialized environment fragments remain 
 
 ## Development
 
+Requires Node 24 and pnpm. Run from the package directory or use `pnpm --filter <name> run <script>` from the repo root.
+
 ```bash
-npm install
-npm run build           # tsc -b (prebuild regenerates providers.schema.json from the Zod schemas)
-npm run generate-schema # regenerate providers.schema.json on demand
-npm run check-types     # tsc --noEmit
-npm run test            # vitest
-npm run test:watch      # vitest watch mode
-npm run clean           # remove dist/ and build artifacts
+pnpm install
+pnpm run build           # tsc -b (prebuild regenerates providers.schema.json from the Zod schemas)
+pnpm run generate-schema # regenerate providers.schema.json on demand
+pnpm run check-types     # tsc --noEmit
+pnpm run test            # vitest
+pnpm run test:watch      # vitest watch mode
+pnpm run clean           # remove dist/ and build artifacts
 ```
 
 ## Documentation

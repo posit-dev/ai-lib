@@ -1,6 +1,6 @@
 # ai-lib
 
-A small monorepo of platform-neutral packages that provide the LLM provider infrastructure for [Posit Assistant](https://github.com/posit-dev/assistant). It is an npm-workspaces repo (GitHub: `posit-dev/ai-provider-bridge`) consumed as a **git submodule** by the Posit Assistant monorepo, where each package is built from source as a workspace rather than installed from a registry.
+A small monorepo of platform-neutral packages that provide the LLM provider infrastructure for [Posit Assistant](https://github.com/posit-dev/assistant). It is a pnpm workspace (GitHub: `posit-dev/ai-provider-bridge`) consumed as a **git submodule** by the Posit Assistant monorepo, where each package is built from source as a workspace rather than installed from a registry.
 
 ## Packages
 
@@ -45,20 +45,22 @@ ai-lib/
 
 ## Getting started
 
+Development needs Node 24 and pnpm (the version pinned in `packageManager`; Corepack or `pnpm/action-setup` picks it up).
+
 ```bash
-npm install            # install all workspaces
-npm run build          # tsc -b in every package (ai-config builds before ai-provider-bridge)
-npm run check-types    # per-package tsc --noEmit + the cross-package shape guard
-npm run test           # vitest across all packages
-npm run lint           # lint across packages
-npm run format         # oxfmt (format:check to verify)
+pnpm install            # install all workspaces
+pnpm run build          # tsc -b in every package (ai-config builds before ai-provider-bridge)
+pnpm run check-types    # per-package tsc --noEmit + the cross-package shape guard
+pnpm run test           # vitest across all packages
+pnpm run lint           # lint across packages
+pnpm run format         # oxfmt (format:check to verify)
 ```
 
-Target a single workspace with `-w`, e.g. `npm run build -w ai-provider-bridge`, `npm test -w ai-config`.
+Target a single package with `--filter`, e.g. `pnpm --filter ai-provider-bridge run build`, `pnpm --filter ai-config test`.
 
 ## Shape guard
 
-`typechecks/shape-guard.typecheck.ts` holds compile-time-only assertions (type-checked, never emitted) that keep `ai-config`'s vocabulary compatible with `ai-provider-bridge` without an import edge: matching provider IDs, model-override fields ⊆ `ModelInfo`, and compatible protocol/client-kind enums. It runs as part of the root `npm run check-types`. See [`typechecks/README.md`](typechecks/README.md).
+`typechecks/shape-guard.typecheck.ts` holds compile-time-only assertions (type-checked, never emitted) that keep `ai-config`'s vocabulary compatible with `ai-provider-bridge` without an import edge: matching provider IDs, model-override fields ⊆ `ModelInfo`, and compatible protocol/client-kind enums. It runs as part of the root `pnpm run check-types`. See [`typechecks/README.md`](typechecks/README.md).
 
 ## Documentation
 

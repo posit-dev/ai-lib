@@ -534,13 +534,15 @@ External builds alias provider files to their `-external` variants via the consu
 
 ## Development
 
+Requires Node 24 and pnpm. Run from the package directory or use `pnpm --filter <name> run <script>` from the repo root.
+
 ```bash
-npm install
-npm run build          # tsc -b (also builds ai-config and ai-credentials)
-npm run check-types    # Type check without emit
-npm run test           # Run tests (vitest)
-npm run test:watch     # Watch mode
-npm run clean          # Remove dist/ and build artifacts
+pnpm install
+pnpm run build          # tsc -b (also builds ai-config and ai-credentials)
+pnpm run check-types    # Type check without emit
+pnpm run test           # Run tests (vitest)
+pnpm run test:watch     # Watch mode
+pnpm run clean          # Remove dist/ and build artifacts
 ```
 
 ## License
