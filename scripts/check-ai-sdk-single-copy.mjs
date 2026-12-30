@@ -56,7 +56,8 @@ console.error(
 	"\nTwo physical copies of these packages produce incompatible types (the Schema" +
 		"\nbrand is a unique symbol), so the provider bridge fails to compile." +
 		"\nFix: update the AI SDK family together so npm dedupes to a single copy:" +
-		"\n  npm update ai @ai-sdk/anthropic @ai-sdk/google @ai-sdk/google-vertex \\" +
+		"\n  npm update ai @ai-sdk/provider @ai-sdk/provider-utils @ai-sdk/anthropic \\" +
+		"\n    @ai-sdk/google @ai-sdk/google-vertex \\" +
 		"\n    @ai-sdk/openai @ai-sdk/openai-compatible @ai-sdk/amazon-bedrock \\" +
 		"\n    @ai-sdk/deepseek @openrouter/ai-sdk-provider",
 );
