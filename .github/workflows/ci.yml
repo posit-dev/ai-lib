@@ -27,6 +27,12 @@ jobs:
       - name: Check AI SDK packages resolve to single copies
         run: pnpm run check-ai-sdk-single-copy
 
+      # Fails when a dependency resolves to an older version although a newer
+      # one already in the lockfile satisfies its range. Fix locally with
+      # `pnpm dedupe` and commit pnpm-lock.yaml.
+      - name: Check that the lockfile is deduplicated
+        run: pnpm dedupe --check
+
       - name: Check formatting
         run: pnpm run format:check
 
