@@ -1,18 +1,23 @@
 {
   "name": "ai-lib",
   "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.30.1",
+      "onFail": "error"
+    }
+  },
   "license": "MIT",
-  "workspaces": [
-    "packages/*"
-  ],
   "type": "module",
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
+    "build": "pnpm -r --if-present run build",
     "check-ai-sdk-single-copy": "node scripts/check-ai-sdk-single-copy.mjs",
-    "clean": "npm run clean --workspaces --if-present",
-    "check-types": "npm run check-types --workspaces --if-present && tsc -p typechecks/tsconfig.json",
-    "test": "npm run test --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present",
+    "clean": "pnpm -r --if-present run clean",
+    "check-types": "pnpm -r --if-present run check-types && tsc -p typechecks/tsconfig.json",
+    "test": "pnpm -r --if-present run test",
+    "lint": "pnpm -r --if-present run lint",
     "format": "oxfmt",
     "format:check": "oxfmt --check",
     "precommit": "lint-staged",
@@ -24,8 +29,14 @@
     ]
   },
   "devDependencies": {
+    "ai-config": "workspace:*",
+    "ai-credentials": "workspace:*",
+    "@types/node": "22.x",
+    "ai-provider-bridge": "workspace:*",
     "husky": "^9.1.7",
     "lint-staged": "^16.4.0",
-    "oxfmt": "^0.41.0"
+    "oxfmt": "^0.41.0",
+    "typescript": "^7.0.2",
+    "yaml": "^2.8.1"
   }
 }

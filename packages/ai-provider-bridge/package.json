@@ -65,8 +65,8 @@
     ]
   },
   "dependencies": {
-    "ai-config": "*",
-    "ai-credentials": "*",
+    "ai-config": "workspace:*",
+    "ai-credentials": "workspace:*",
     "@ai-sdk/amazon-bedrock": "^5.0.142",
     "@ai-sdk/anthropic": "^4.0.105",
     "@ai-sdk/deepseek": "^3.0.87",
@@ -74,6 +74,8 @@
     "@ai-sdk/google-vertex": "^5.0.141",
     "@ai-sdk/openai": "^4.0.118",
     "@ai-sdk/openai-compatible": "^3.0.92",
+    "@ai-sdk/provider": "^4.0.38",
+    "@ai-sdk/provider-utils": "^5.0.81",
     "@aws-sdk/client-bedrock": "^3.981.0",
     "@aws-sdk/credential-providers": "^3.981.0",
     "@smithy/core": "^3.25.1",
@@ -112,5 +114,11 @@
     "url": "https://github.com/posit-dev/ai-provider-bridge",
     "directory": "packages/ai-provider-bridge"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "onFail": "error"
+    }
+  }
 }

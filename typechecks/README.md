@@ -12,10 +12,10 @@ Compile-time assertions that keep `ai-config`'s vocabulary compatible with `ai-p
 
 ## Running
 
-Run from the repo root as part of `npm run check-types`, or directly:
+Run from the repo root as part of `pnpm run check-types`, or directly:
 
 ```bash
-tsc -p typechecks/tsconfig.json
+pnpm exec tsc -p typechecks/tsconfig.json
 ```
 
 `tsconfig.json` aliases `ai-config` and `ai-provider-bridge` to their `src/index.ts`, so the guard checks current source (no build step required). It is also intended to run on every PR to either package, so vocabulary divergence is caught at build time.

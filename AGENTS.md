@@ -1,6 +1,6 @@
 # ai-lib
 
-`ai-lib` (GitHub: `posit-dev/ai-lib`) is an npm-workspaces monorepo of three
+`ai-lib` (GitHub: `posit-dev/ai-lib`) is a pnpm workspace monorepo of three
 platform-neutral packages that provide LLM provider infrastructure for Posit
 Assistant and other hosts:
 
@@ -13,8 +13,11 @@ Assistant and other hosts:
   store-backed and vscode backends, and the root resolver (device flow and
   refresh).
 
-Hosts consume this repository as a git submodule and build the packages from
-source as `"*"` workspace dependencies.
+Hosts consume this repository as a git submodule and list its packages as
+members of their own pnpm workspace, building them from source. The packages
+declare sibling packages with `workspace:*`.
+
+Development needs Node 24 and pnpm (the version pinned in `packageManager`).
 
 ## Invariants
 
@@ -33,7 +36,7 @@ source as `"*"` workspace dependencies.
 - The provider, protocol and client-kind vocabularies are duplicated in
   `ai-config` and the bridge, never imported across, so a bridge type change
   can't silently alter the disk format. `typechecks/shape-guard.typecheck.ts`
-  fails `npm run check-types` until both sides match. See "Shape Guard" in
+  fails `pnpm run check-types` until both sides match. See "Shape Guard" in
   `memory-bank/aiConfig.md`.
 - `ai-credentials`'s `providerEnvRegistry.ts` has an `-external` variant with an
   empty registry, because external builds have no secret env vars. The consuming
@@ -54,24 +57,28 @@ instruction on transport grounds.
 
 ## Commands
 
-Run from the repository root. Target one workspace with `-w`, for example
-`npm test -w ai-config`.
+Run from the repository root. Target one package with `--filter`, for example
+`pnpm --filter ai-config test`.
 
 ```bash
-npm install
-npm run build          # ai-config and ai-credentials build before the bridge
-npm run check-types    # per-package tsc plus the cross-package typechecks/
-npm run test
-npm run lint
-npm run format         # oxfmt; format:check to verify
+pnpm install
+pnpm run build         # ai-config and ai-credentials build before the bridge
+pnpm run check-types   # per-package tsc plus the cross-package typechecks/
+pnpm run test
+pnpm run lint
+pnpm run format        # oxfmt; format:check to verify
 ```
 
 Every package builds with `tsc -b`. The bridge's `tsconfig.json` references the
 other two, so building it alone also builds them. `tsc` trusts `.tsbuildinfo`, so
-to rebuild a deleted `dist/`, run `npm run clean` first.
+to rebuild a deleted `dist/`, run `pnpm run clean` first.
 
 `ai-config`'s prebuild regenerates `providers.schema.json` from the Zod schemas.
 Building only the bridge skips it. Don't edit the file by hand.
+
+`pnpm-workspace.yaml` sets `verifyDepsBeforeRun: false`. Hosts nest ai-lib inside
+their own pnpm workspace, and a `pnpm run` started inside the submodule would
+otherwise treat ai-lib as the root and install a second copy of the dependencies.
 
 ## Code conventions
 
@@ -109,8 +116,8 @@ the table's lookup, precedence and fallback once.
   URLs, headers or bodies.
 - Require empty stderr and no unexpected Vitest `stdout |` or `stderr |`
   sections. Capture and assert intentional output locally.
-- Run the affected workspace tests, `npm run check-types` and
-  `npm run format:check`, plus bridge lint when relevant.
+- Run the affected workspace tests, `pnpm run check-types` and
+  `pnpm run format:check`, plus bridge lint when relevant.
 
 ## Memory bank
 

@@ -12,7 +12,7 @@
  * `renderingRevision`, so rendering drift fails here. They can't prove that a
  * changed golden came with a revision bump (a golden deleted and regenerated,
  * or edited by hand, passes), so reviewers check that. Regenerate them with
- * `UPDATE_RENDERING_GOLDENS=1 npx vitest run <this file>`, then `npm run format`;
+ * `UPDATE_RENDERING_GOLDENS=1 pnpm exec vitest run <this file>`, then `pnpm run format`;
  * a transport's golden is only rewritten when its revision changed, and a
  * golden of the current revision only gains cases it lacks.
  */

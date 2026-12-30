@@ -28,7 +28,7 @@
   },
   "scripts": {
     "generate-schema": "tsx scripts/generate-schema.ts",
-    "prebuild": "npm run generate-schema",
+    "prebuild": "pnpm run generate-schema",
     "build": "tsc -b",
     "clean": "rm -rf dist tsconfig.tsbuildinfo",
     "check-types": "tsc --noEmit",
@@ -52,5 +52,11 @@
     "type": "git",
     "url": "https://github.com/posit-dev/ai-provider-bridge",
     "directory": "packages/ai-config"
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "onFail": "error"
+    }
   }
 }

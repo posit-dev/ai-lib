@@ -1,1 +1,8 @@
-npm run precommit
+# Hosts nest this repository as a submodule and install its packages from
+# their own pnpm workspace, so ai-lib's root dev tools may be missing here.
+# CI's format check covers commits made without them.
+if [ ! -x node_modules/.bin/lint-staged ]; then
+  echo "ai-lib pre-commit: lint-staged isn't installed in this checkout; skipping. CI checks formatting."
+  exit 0
+fi
+pnpm run precommit

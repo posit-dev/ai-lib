@@ -4,39 +4,57 @@
  *--------------------------------------------------------------------------------------------*/
 
 /**
- * Internal-consistency check for this repository's package-lock.json.
+ * Internal-consistency check for this repository's pnpm-lock.yaml.
  *
  * The AI SDK packages `ai`, `@ai-sdk/provider`, and `@ai-sdk/provider-utils`
  * declare types branded with a `unique symbol` (e.g. Schema's
  * `schemaSymbol`), so two physical copies — even of compatible versions —
  * produce incompatible types and the provider bridge fails to compile. The
  * AI SDK provider packages pin these exactly, so updating one family member
- * without the others re-splits them into nested copies (e.g.
- * node_modules/ai/node_modules/@ai-sdk/provider-utils).
+ * without the others re-splits them into separate copies.
+ *
+ * In pnpm-lock.yaml every distinct `snapshots:` key is one physical copy.
+ * Keys look like `name@version` or `name@version(peer@x)(peer2@y)`; copies
+ * that differ only by resolved peers are still separate copies. More than
+ * one key for a brand package is a split.
  *
  * This checks only this repository's own lockfile; it knows nothing about
- * consumers. Fix: update the whole AI SDK family together so npm dedupes to
- * a single copy.
+ * consumers. Fix: update the whole AI SDK family together, then dedupe.
  */
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import YAML from "yaml";
+
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 const AI_SDK_BRAND_PACKAGES = ["ai", "@ai-sdk/provider", "@ai-sdk/provider-utils"];
 
-const lockfile = JSON.parse(readFileSync(path.join(root, "package-lock.json"), "utf8"));
+const lockfileDocs = YAML.parseAllDocuments(
+	readFileSync(path.join(root, "pnpm-lock.yaml"), "utf8"),
+).map((doc) => doc.toJS());
+// The file starts with a boot document recording the pnpm version (it has its
+// own `snapshots`); the real lockfile is the last document with `snapshots`.
+const lockfile = lockfileDocs.findLast(
+	(doc) => doc && typeof doc === "object" && "snapshots" in doc,
+);
+if (!lockfile) {
+	console.error("✗ No document with a `snapshots` key found in pnpm-lock.yaml");
+	process.exit(1);
+}
+
+/** Splits `name@version(peers)` at the '@' after the first character. */
+function packageName(key) {
+	return key.slice(0, key.indexOf("@", 1));
+}
 
 const splits = [];
 for (const pkg of AI_SDK_BRAND_PACKAGES) {
-	const suffix = `node_modules/${pkg}`;
-	const installs = Object.entries(lockfile.packages)
-		.filter(([installPath]) => installPath.endsWith(suffix))
-		.map(([installPath, entry]) => ({ path: installPath, version: entry.version ?? "unknown" }));
-	if (installs.length > 1) {
-		splits.push({ pkg, installs });
+	const keys = Object.keys(lockfile.snapshots ?? {}).filter((key) => packageName(key) === pkg);
+	if (keys.length > 1) {
+		splits.push({ pkg, keys });
 	}
 }
 
@@ -45,19 +63,21 @@ if (splits.length === 0) {
 	process.exit(0);
 }
 
-console.error("✗ Multiple copies of nominally-branded AI SDK packages in package-lock.json:\n");
-for (const { pkg, installs } of splits) {
+console.error("✗ Multiple copies of nominally-branded AI SDK packages in pnpm-lock.yaml:\n");
+for (const { pkg, keys } of splits) {
 	console.error(`  ${pkg}:`);
-	for (const { path: p, version } of installs) {
-		console.error(`    - ${p} (${version})`);
+	for (const key of keys) {
+		console.error(`    - ${key}`);
 	}
 }
 console.error(
 	"\nTwo physical copies of these packages produce incompatible types (the Schema" +
 		"\nbrand is a unique symbol), so the provider bridge fails to compile." +
-		"\nFix: update the AI SDK family together so npm dedupes to a single copy:" +
-		"\n  npm update ai @ai-sdk/anthropic @ai-sdk/google @ai-sdk/google-vertex \\" +
+		"\nFix: update the AI SDK family together and dedupe:" +
+		"\n  pnpm update ai @ai-sdk/provider @ai-sdk/provider-utils @ai-sdk/anthropic \\" +
+		"\n    @ai-sdk/google @ai-sdk/google-vertex \\" +
 		"\n    @ai-sdk/openai @ai-sdk/openai-compatible @ai-sdk/amazon-bedrock \\" +
-		"\n    @ai-sdk/deepseek @openrouter/ai-sdk-provider",
+		"\n    @ai-sdk/deepseek @openrouter/ai-sdk-provider" +
+		"\n  pnpm dedupe",
 );
 process.exit(1);
