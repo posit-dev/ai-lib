@@ -526,6 +526,18 @@ tools. Gating on the destination would drop the mitigation for proxies in front
 of OpenAI. The accepted risk is a proxy that takes `strict: false` but rejects
 `strict: true`, which fails every request that names a strict tool.
 
+Other routes stay off until their endpoint is checked. The runaway this guards
+against is a GPT failure, so only routes that serve GPT models gain anything.
+Azure OpenAI documents strict function tools, but `foundry-provider.ts` sends
+Chat Completions through `openai-compat-fetch.ts`, which removes `strict`.
+Enabling Foundry means keeping the field for its OpenAI models only, since it
+also hosts models without strict mode. Snowflake Cortex doesn't document what it
+does with the field, Posit AI depends on its backend, and a relay forwards to an
+upstream the client can't see. A route is enabled after a live check that its
+endpoint accepts `strict: true`. Sending strict everywhere and retrying without
+it on rejection was rejected: it means matching provider-specific error text and
+a round trip per rejection, for a failure one model family has.
+
 ### Hosted web search on Google Vertex
 
 On its Gemini route, `GoogleVertexClient` honors `webSearchEnabled` by attaching
