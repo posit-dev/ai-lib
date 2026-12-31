@@ -520,6 +520,12 @@ whole request with HTTP 400 `invalid_function_parameters`, not just that tool.
 The Responses SDK sends `strict: false` for every unnamed tool, so the field is
 always on the wire.
 
+Neither client checks where the request goes, so a base URL override (a custom
+provider's URL, `OPENAI_BASE_URL`, a per-request `baseUrl`) also gets strict
+tools. Gating on the destination would drop the mitigation for proxies in front
+of OpenAI. The accepted risk is a proxy that takes `strict: false` but rejects
+`strict: true`, which fails every request that names a strict tool.
+
 ### Hosted web search on Google Vertex
 
 On its Gemini route, `GoogleVertexClient` honors `webSearchEnabled` by attaching

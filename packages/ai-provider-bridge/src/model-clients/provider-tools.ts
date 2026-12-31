@@ -49,7 +49,8 @@ export function withStrictTools(
 	if (!tools || !names?.length) return tools;
 	const strict: Record<string, AiToolWithJsonSchema> = { ...tools };
 	for (const name of names) {
-		const tool = strict[name];
+		// An own-key check, so an inherited name like `constructor` isn't read as a tool.
+		const tool = Object.hasOwn(strict, name) ? strict[name] : undefined;
 		// Provider-defined tools have fixed schemas and can't be strict.
 		if (tool && (tool.type === undefined || tool.type === "function")) {
 			strict[name] = { ...tool, strict: true };

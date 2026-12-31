@@ -122,9 +122,10 @@ export interface ModelClientChatParams {
 	/**
 	 * Names of tools in `tools` whose arguments the host wants constrained to
 	 * their input schema (OpenAI `strict` function tools). Clients apply it
-	 * only where the endpoint enforces it: OpenAI's own Responses API and
-	 * Bedrock Mantle Responses. Every other route ignores it. Each named schema
-	 * must meet strict mode's rules (every property required, every object
+	 * on the Responses route of the OpenAI provider, built-in or custom
+	 * `openai`-kind, and on Bedrock Mantle Responses, whatever base URL either
+	 * sends to. Every other client and route ignores it. Each named schema must
+	 * meet strict mode's rules (every property required, every object
 	 * `additionalProperties: false`), or those endpoints reject the request.
 	 */
 	strictTools?: readonly string[];

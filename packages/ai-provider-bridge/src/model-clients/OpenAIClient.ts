@@ -50,9 +50,10 @@ export interface OpenAIClientConfig {
 	customFetch?: (delegate: typeof globalThis.fetch) => typeof globalThis.fetch;
 	customHeaders?: Record<string, string>;
 	/**
-	 * Whether the endpoint is OpenAI's own API, which enforces `strict`
-	 * function tools on the Responses route. Compatible servers leave it unset,
-	 * so `strictTools` is ignored for them.
+	 * Whether to apply `strictTools` on the Responses route. The OpenAI
+	 * factory sets it for the built-in and custom `openai`-kind providers,
+	 * whatever their base URL. Other clients built on this one, such as
+	 * OpenAI-compatible servers, leave it unset and ignore `strictTools`.
 	 */
 	enforcesStrictTools?: boolean;
 }
