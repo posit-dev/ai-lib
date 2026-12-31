@@ -3,7 +3,7 @@ title: ai-provider-bridge Architecture
 description: >-
   Bridge entrypoints and charter, User-Agent, custom headers, base URLs,
   discovery deadline and coalescing, credentials, provider transport
-  quirks (Bedrock, web search, Vertex, Databricks), the Claude tool ledger
+  quirks (Bedrock, web search, strict tools, Vertex, Databricks), the Claude tool ledger
   and deferred tools (toolLedger, deferred), vscode.lm, estimated token usage and registration. Read
   before changing request shaping, headers, routing or discovery.
 package: ai-provider-bridge
@@ -495,6 +495,48 @@ Mantle search has its own IAM namespace and egress boundary:
 - AWS documents web search only for specific Mantle GPT families and a region
   allowlist narrower than Mantle inference. Both gates apply at capability
   finalization. FIPS rules the route out entirely.
+
+### Strict function tools on the OpenAI Responses transports
+
+`ModelClientChatParams.strictTools` names the tools whose arguments the host
+wants constrained to their schema. `withStrictTools()`
+(`src/model-clients/provider-tools.ts`) marks them `strict: true` on the two
+routes known to enforce it: `OpenAIClient` on the Responses route when built
+with `enforcesStrictTools` (only the OpenAI factory sets it, so the built-in
+provider and custom `openai`-kind providers), and `BedrockClient` on Mantle
+Responses (direct Bedrock, custom `aws`-kind providers and the Posit Connect
+gateway). Every other client and route ignores the field.
+
+The host names the tools and the bridge picks the routes. Setting the SDK's own
+`tool.strict` instead would reach every provider: Google switches function
+calling to `VALIDATED` mode, Anthropic sends `strict` to models that support
+it, and DeepSeek rejects a request that mixes strict and non-strict tools.
+OpenAI-compatible Chat servers get `strict` stripped by
+`openai-compat-fetch.ts` because many reject the field.
+
+A schema that doesn't meet strict mode's rules (every property in `required`,
+`additionalProperties: false` on every object, no open-ended maps) fails the
+whole request with HTTP 400 `invalid_function_parameters`, not just that tool.
+The Responses SDK sends `strict: false` for every unnamed tool, so the field is
+always on the wire.
+
+Neither client checks where the request goes, so a base URL override (a custom
+provider's URL, `OPENAI_BASE_URL`, a per-request `baseUrl`) also gets strict
+tools. Gating on the destination would drop the mitigation for proxies in front
+of OpenAI. The accepted risk is a proxy that takes `strict: false` but rejects
+`strict: true`, which fails every request that names a strict tool.
+
+Other routes stay off until their endpoint is checked. The runaway this guards
+against is a GPT failure, so only routes that serve GPT models gain anything.
+Azure OpenAI documents strict function tools, but `foundry-provider.ts` sends
+Chat Completions through `openai-compat-fetch.ts`, which removes `strict`.
+Enabling Foundry means keeping the field for its OpenAI models only, since it
+also hosts models without strict mode. Snowflake Cortex doesn't document what it
+does with the field, Posit AI depends on its backend, and a relay forwards to an
+upstream the client can't see. A route is enabled after a live check that its
+endpoint accepts `strict: true`. Sending strict everywhere and retrying without
+it on rejection was rejected: it means matching provider-specific error text and
+a round trip per rejection, for a failure one model family has.
 
 ### Hosted web search on Google Vertex
 

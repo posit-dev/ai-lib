@@ -45,7 +45,7 @@ import { projectAnthropicTools } from "./anthropic-tool-projection.js";
 import { withPrefixMismatchBehavior } from "./bedrock-block-binding-fetch.js";
 import type { ModelClient, ModelClientChatParams } from "./ModelClient.js";
 import { prepareExplicitOpenAIRequest } from "./openai-prompt-caching.js";
-import { mergeOpenAIWebSearchTool } from "./provider-tools.js";
+import { mergeOpenAIWebSearchTool, withStrictTools } from "./provider-tools.js";
 import { withRawHttpLogging } from "./raw-http-logging.js";
 
 const EXPLICIT_PROMPT_CACHE_OPTIONS: { mode: "explicit"; ttl: "30m" } = {
@@ -154,9 +154,15 @@ export class BedrockClient implements ModelClient {
 			route === "anthropic-messages" ? projectAnthropicTools(params, {}) : undefined;
 		const tools = projection
 			? projection.tools
-			: mergeOpenAIWebSearchTool(params.tools, params.webSearchEnabled === true, {
-					externalWebAccess: params.bedrockExternalWebAccess ?? false,
-				});
+			: mergeOpenAIWebSearchTool(
+					// Mantle Responses enforces strict function tools; its Chat route
+					// isn't verified to, so it ignores `strictTools`.
+					route === "openai-responses"
+						? withStrictTools(params.tools, params.strictTools)
+						: params.tools,
+					params.webSearchEnabled === true,
+					{ externalWebAccess: params.bedrockExternalWebAccess ?? false },
+				);
 
 		const transport = await resolveBedrockTransport({
 			region: this.config.region,

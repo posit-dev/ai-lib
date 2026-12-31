@@ -7,7 +7,11 @@ import { jsonSchema } from "ai";
 import { describe, expect, it } from "vitest";
 
 import type { AiToolWithJsonSchema } from "../../types.js";
-import { mergeOpenAIWebSearchTool, mergeProviderTools } from "../provider-tools.js";
+import {
+	mergeOpenAIWebSearchTool,
+	mergeProviderTools,
+	withStrictTools,
+} from "../provider-tools.js";
 
 function localTool(): AiToolWithJsonSchema {
 	return { inputSchema: jsonSchema({ type: "object", properties: {} }) };
@@ -82,5 +86,12 @@ describe("mergeOpenAIWebSearchTool", () => {
 		expect(() => mergeOpenAIWebSearchTool({ web_search: localTool() }, true)).toThrowError(
 			/local tool named "web_search"/,
 		);
+	});
+});
+
+describe("withStrictTools", () => {
+	it("ignores a name that is absent from the toolset, including an inherited key", () => {
+		const read = localTool();
+		expect(withStrictTools({ read }, ["constructor", "toString", "missing"])).toEqual({ read });
 	});
 });
